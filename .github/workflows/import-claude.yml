@@ -1,0 +1,69 @@
+name: Import Claude original project
+on:
+  push:
+    branches: [main]
+    paths: ['claude-project.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: claude-project-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.unpack.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Verify archive, import source and commit
+        id: unpack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f claude-project.zip || { echo "::error::Upload claude-project.zip at the repository root first"; exit 1; }
+          echo 'b9d9a481991b47971a45b4cc4882eac903f3477e5efe3984cb4fe0971dec5e36  claude-project.zip' | sha256sum --check
+          python3 - <<'PY'
+          import zipfile, pathlib, stat, subprocess
+          with zipfile.ZipFile("claude-project.zip") as archive:
+              if archive.testzip() is not None:
+                  raise SystemExit("Corrupt archive")
+              entries = archive.infolist()
+              if len(entries) != 150:
+                  raise SystemExit("Unexpected file count")
+              for item in entries:
+                  path = pathlib.PurePosixPath(item.filename)
+                  if path.is_absolute() or ".." in path.parts or any(x in (".git", "node_modules", ".next", "dist") for x in path.parts) or stat.S_ISLNK(item.external_attr >> 16):
+                      raise SystemExit("Invalid archive path")
+                  if path.parts[0] == ".github" or (path.name.startswith(".env") and path.name != ".env.example"):
+                      raise SystemExit("Unexpected workflow or secret file")
+                  target = pathlib.Path(path)
+                  if any(p.is_symlink() for p in (target, *target.parents)):
+                      raise SystemExit("Symlink in destination")
+                  if target.exists():
+                      if path.as_posix() != "README.md" or subprocess.check_output(["git","hash-object","README.md"],text=True).strip() != "e3033fbb76320c51b9548c44272780ab315c50a1":
+                          raise SystemExit(f"Refusing to overwrite {target}")
+              for item in entries:
+                  target = pathlib.Path(item.filename)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(archive.read(item))
+                  subprocess.run(["git","add","--",str(target)],check=True)
+          PY
+          git rm -- claude-project.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import Claude original dashboard, API and community bot"
+          git push origin HEAD:main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: import
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.import.outputs.commit }}
