@@ -57,6 +57,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       status: z.enum(["PENDING", "APPROVED", "REJECTED", "SUSPENDED", "BANNED"]).optional(),
       globalRole: z.enum(["SUPER_ADMIN", "ADMIN", "SUPPORT", "USER"]).optional(),
       reason: z.string().max(500).optional(),
+      ticketUrl: z.string().max(150).optional(),
       notes: z.string().max(2000).optional(),
       confirm: z.string().optional(),
     }).parse(req.body);
@@ -67,6 +68,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     if (globalRank(targetRole) >= globalRank(actorRole)) throw new HttpError(403, "forbidden", "Ziel hat gleiche oder höhere Rolle");
     if (body.globalRole && !canAssignGlobalRole(actorRole, targetRole, body.globalRole)) throw new HttpError(403, "forbidden", "Rolle darf nicht vergeben werden");
     if (body.status === "BANNED" && body.confirm !== target.username) throw new HttpError(400, "confirm_required", "Zum Sperren Benutzernamen bestätigen");
+    // Only a real open ticket in the official support guild can unlock a non-owner account.
+    let approvalTicket: string | undefined;
+    if (body.status === "APPROVED" && target.status !== "APPROVED") {
+      if (!env.SUPPORT_GUILD_ID) throw new HttpError(503, "support_not_configured", "SUPPORT_GUILD_ID fehlt.");
+      const match = /^https:\/\/discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/?$/.exec(body.ticketUrl ?? "");
+      if (!match || match[1] !== env.SUPPORT_GUILD_ID) throw new HttpError(400, "ticket_required", "Link zum Freigabeticket im offiziellen LiveryLab-Discord erforderlich.");
+      const ticket = await db.ticket.findFirst({ where: { guildId: env.SUPPORT_GUILD_ID, channelId: match[2], ownerId: target.discordId, category: "Dashboard-Freigabe", status: "open" } });
+      if (!ticket) throw new HttpError(400, "ticket_required", "Kein offenes Dashboard-Freigabeticket dieses Nutzers gefunden.");
+      approvalTicket = ticket.channelId;
+    }
     const updated = await db.user.update({
       where: { id: target.id },
       data: {
@@ -79,7 +90,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     if (body.status && ["SUSPENDED", "BANNED", "REJECTED"].includes(body.status)) {
       await db.session.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
     }
-    await audit(db, { actorId: actor.discordId, action: "admin.user.update", target: target.discordId, details: { status: body.status, globalRole: body.globalRole, reason: body.reason } });
+    await audit(db, { actorId: actor.discordId, action: "admin.user.update", target: target.discordId, details: { status: body.status, globalRole: body.globalRole, reason: body.reason, approvalTicket } });
     return updated;
   });
 
