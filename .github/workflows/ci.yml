@@ -1,0 +1,59 @@
+name: CI – Original project
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  push:
+    branches: [main]
+    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docker-compose*.yml']
+  pull_request:
+    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: liverylab, POSTGRES_PASSWORD: test, POSTGRES_DB: liverylab_test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://liverylab:test@localhost:5432/liverylab_test
+      TEST_DATABASE_URL: postgresql://liverylab:test@localhost:5432/liverylab_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm --filter @liverylab/database migrate:deploy
+      - run: pnpm -r typecheck
+      - run: pnpm test
+      - run: pnpm --filter @liverylab/api build && pnpm --filter @liverylab/bot build && pnpm --filter @liverylab/dashboard build
+      - name: Save separate bot source package
+        run: |
+          tar --exclude-vcs --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=.env --exclude=claude-project.zip -czf /tmp/liverylab-bot-host.tar.gz apps packages scripts package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json docker docker-compose.bot.yml .env.example .dockerignore docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liverylab-bot-host-source
+          path: /tmp/liverylab-bot-host.tar.gz
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - run: docker build -f docker/Dockerfile --target api -t liverylab-api .
+      - run: docker build -f docker/Dockerfile --target bot -t liverylab-bot .
+      - run: docker build -f docker/Dockerfile --target dashboard -t liverylab-dashboard .
