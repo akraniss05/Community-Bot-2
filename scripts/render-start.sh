@@ -16,10 +16,12 @@ done
 corepack pnpm db:migrate
 api_pid=""
 web_pid=""
+bot_pid=""
 cleanup() {
   trap - TERM INT EXIT
   if [[ -n "$api_pid" ]]; then kill -TERM "$api_pid" 2>/dev/null || true; fi
   if [[ -n "$web_pid" ]]; then kill -TERM "$web_pid" 2>/dev/null || true; fi
+  if [[ -n "$bot_pid" ]]; then kill -TERM "$bot_pid" 2>/dev/null || true; fi
   wait || true
 }
 trap cleanup EXIT
@@ -36,6 +38,13 @@ done
 [[ "$ready" == 1 ]] || { echo "API readiness timeout" >&2; exit 1; }
 node apps/dashboard/.next/standalone/apps/dashboard/server.js &
 web_pid=$!
-# A failure of either process ends the service, allowing Render to restart it.
-wait -n "$api_pid" "$web_pid"
+# Single-container hosts can start the bot after migration. Render remains web-only.
+pids=("$api_pid" "$web_pid")
+if [[ "${START_BOT:-false}" == "true" ]]; then
+  (cd apps/bot && exec node --enable-source-maps dist/main.js) &
+  bot_pid=$!
+  pids+=("$bot_pid")
+fi
+# If any process exits, terminate the others and let the host restart the container.
+wait -n "${pids[@]}"
 exit 1
