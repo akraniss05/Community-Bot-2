@@ -51,13 +51,13 @@ function Users() {
   const [status, setStatus] = useState("PENDING");
   const [q, setQ] = useState("");
   const { data, page, pages, setPage, reload } = usePaged<U>("/admin/users", { status, q });
-  const [edit, setEdit] = useState<U & { reason?: string; newStatus?: string; newRole?: string; confirm?: string } | null>(null);
+  const [edit, setEdit] = useState<U & { reason?: string; newStatus?: string; newRole?: string; confirm?: string; ticketUrl?: string } | null>(null);
   const [log, setLog] = useState<{ action: string; ip: string | null; createdAt: string }[] | null>(null);
   const quick = async (u: U, s: string) => { try { await api(`/admin/users/${u.id}`, { method: "PATCH", json: { status: s } }); toast("ok", s === "APPROVED" ? `${u.username} freigegeben.` : `${u.username} abgelehnt.`); void reload(); } catch (e) { toast("err", (e as Error).message); } };
   const save = async () => {
     if (!edit) return;
     try {
-      await api(`/admin/users/${edit.id}`, { method: "PATCH", json: { ...(edit.newStatus && edit.newStatus !== edit.status ? { status: edit.newStatus, reason: edit.reason } : {}), ...(edit.newRole && edit.newRole !== edit.globalRole ? { globalRole: edit.newRole } : {}), notes: edit.notes ?? "", ...(edit.confirm ? { confirm: edit.confirm } : {}) } });
+      await api(`/admin/users/${edit.id}`, { method: "PATCH", json: { ...(edit.newStatus && edit.newStatus !== edit.status ? { status: edit.newStatus, reason: edit.reason, ticketUrl: edit.ticketUrl } : {}), ...(edit.newRole && edit.newRole !== edit.globalRole ? { globalRole: edit.newRole } : {}), notes: edit.notes ?? "", ...(edit.confirm ? { confirm: edit.confirm } : {}) } });
       toast("ok", "Benutzer aktualisiert."); setEdit(null); void reload();
     } catch (e) { toast("err", (e as Error).message); }
   };
@@ -69,13 +69,14 @@ function Users() {
         { h: "Benutzer", c: (r) => <div className="flex items-center gap-2">{r.avatar && <img src={r.avatar} alt="" className="h-7 w-7 rounded-full" />}<div><p className="font-semibold">{r.username}</p><Uid id={r.discordId} /></div></div> },
         { h: "Status", c: (r) => <Badge tone={r.status === "APPROVED" ? "ok" : r.status === "PENDING" ? "warn" : "err"}>{r.status}</Badge> }, { h: "Rolle", c: (r) => r.globalRole },
         { h: "Registriert", c: (r) => fmt(r.createdAt) }, { h: "Letzter Login", c: (r) => fmt(r.lastLoginAt) },
-        { h: "", c: (r) => canEdit && r.id !== me.id && <div className="flex gap-1">{r.status === "PENDING" && <><Button size="sm" onClick={() => quick(r, "APPROVED")}>Freigeben</Button><Button size="sm" variant="ghost" onClick={() => quick(r, "REJECTED")}>Ablehnen</Button></>}<Button size="sm" variant="ghost" onClick={() => setEdit({ ...r, newStatus: r.status, newRole: r.globalRole })}>Details</Button><Button size="sm" variant="ghost" onClick={async () => setLog((await api<{ items: typeof log }>(`/admin/users/${r.id}/access-log`)).items)}>Zugriffe</Button></div> },
+        { h: "", c: (r) => canEdit && r.id !== me.id && <div className="flex gap-1">{r.status === "PENDING" && <><Button size="sm" onClick={() => setEdit({ ...r, newStatus: "APPROVED", newRole: r.globalRole })}>Freigeben</Button><Button size="sm" variant="ghost" onClick={() => quick(r, "REJECTED")}>Ablehnen</Button></>}<Button size="sm" variant="ghost" onClick={() => setEdit({ ...r, newStatus: r.status, newRole: r.globalRole })}>Details</Button><Button size="sm" variant="ghost" onClick={async () => setLog((await api<{ items: typeof log }>(`/admin/users/${r.id}/access-log`)).items)}>Zugriffe</Button></div> },
       ]} />
       <Pager page={page} pages={pages} setPage={setPage} />
-      <Dialog open={!!edit} onClose={() => setEdit(null)} title={`Benutzer: ${edit?.username ?? ""}`} footer={<><Button variant="ghost" onClick={async () => { await api(`/admin/users/${edit!.id}/revoke-sessions`, { method: "POST" }).then(() => toast("ok", "Sitzungen widerrufen.")).catch((e) => toast("err", e.message)); }}>Sitzungen widerrufen</Button><Button onClick={save}>Änderungen speichern</Button></>}>
+      <Dialog open={!!edit} onClose={() => setEdit(null)} title={`Benutzer: ${edit?.username ?? ""}`} footer={<><Button variant="ghost" onClick={async () => { await api(`/admin/users/${edit!.id}/revoke-sessions`, { method: "POST" }).then(() => toast("ok", "Sitzungen widerrufen.")).catch((e) => toast("err", e.message)); }}>Sitzungen widerrufen</Button><Button onClick={save} disabled={edit?.newStatus === "APPROVED" && edit.status !== "APPROVED" && !edit.ticketUrl?.trim()}>Änderungen speichern</Button></>}>
         {edit && <div className="space-y-3 text-fg">
           <label className="block text-sm">Status<Select className="mt-1" value={edit.newStatus} onChange={(e) => setEdit({ ...edit, newStatus: e.target.value })}>{["PENDING", "APPROVED", "REJECTED", "SUSPENDED", "BANNED"].map((s) => <option key={s}>{s}</option>)}</Select></label>
           {edit.newStatus !== edit.status && <label className="block text-sm">Begründung (wird dokumentiert)<Input className="mt-1" value={edit.reason ?? ""} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></label>}
+          {edit.newStatus === "APPROVED" && edit.status !== "APPROVED" && <label className="block text-sm">Offenes LiveryLab-Freigabeticket (Discord-Kanallink)<Input className="mt-1" placeholder="https://discord.com/channels/..." value={edit.ticketUrl ?? ""} onChange={(e) => setEdit({ ...edit, ticketUrl: e.target.value })} /><span className="mt-1 block text-xs text-muted">Das Ticket muss dem angemeldeten Nutzer gehören und die Kategorie Dashboard-Freigabe haben.</span></label>}
           {edit.newStatus === "BANNED" && edit.status !== "BANNED" && <label className="block text-sm">Zum Sperren Benutzernamen eingeben: <b>{edit.username}</b><Input className="mt-1" value={edit.confirm ?? ""} onChange={(e) => setEdit({ ...edit, confirm: e.target.value })} /></label>}
           <label className="block text-sm">Globale Rolle<Select className="mt-1" value={edit.newRole} onChange={(e) => setEdit({ ...edit, newRole: e.target.value })}>{["USER", "SUPPORT", "ADMIN", "SUPER_ADMIN"].map((s) => <option key={s}>{s}</option>)}</Select></label>
           <label className="block text-sm">Interne Notizen<Textarea className="mt-1" value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></label>
