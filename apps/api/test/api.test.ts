@@ -21,7 +21,7 @@ const CH = "800000000000000050";
 
 const env = loadEnv({
   NODE_ENV: "test", DISCORD_CLIENT_ID: "1", DISCORD_CLIENT_SECRET: "s", DISCORD_BOT_TOKEN: "t",
-  OWNER_DISCORD_IDS: "700000000000000001", SESSION_SECRET: "x".repeat(40),
+  OWNER_DISCORD_IDS: "700000000000000001", SUPPORT_GUILD_ID: G1, SESSION_SECRET: "x".repeat(40),
   ENCRYPTION_KEY: Buffer.alloc(32, 3).toString("base64"), DATABASE_URL: url ?? "postgres://x", PUBLIC_URL: "http://localhost:3000",
   BACKUP_DIR: "/tmp/ll-test-backups",
 });
@@ -68,7 +68,7 @@ d("API", () => {
   beforeEach(() => { bus.configEvents = []; bus.actions = []; });
   afterAll(async () => {
     await db.guild.deleteMany({ where: { id: { in: [G1, G2, G3] } } });
-    for (const t of ["configHistory", "auditLog", "modCase", "memberXp"] as const) {
+    for (const t of ["configHistory", "auditLog", "modCase", "memberXp", "ticket"] as const) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (db as any)[t].deleteMany({ where: { guildId: { in: [G1, G2, G3] } } });
     }
@@ -221,7 +221,27 @@ d("API", () => {
 
     expect((await app.inject({ url: "/api/admin/users", headers: { cookie: normal.cookie } })).statusCode).toBe(403);
 
-    const approve = await app.inject({ method: "PATCH", url: `/api/admin/users/${pending.user.id}`, headers: { cookie: admin.cookie, "x-csrf-token": admin.csrf }, payload: { status: "APPROVED", reason: "ok" } });
+    const approvalChannel = "800000000000000087";
+    const approvalHeaders = { cookie: admin.cookie, "x-csrf-token": admin.csrf };
+    const approvalPath = `/api/admin/users/${pending.user.id}`;
+    const ticketUrl = `https://discord.com/channels/${G1}/${approvalChannel}`;
+    const missingTicket = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED" } });
+    expect(missingTicket.statusCode).toBe(400);
+    await db.ticket.deleteMany({ where: { channelId: approvalChannel } });
+    await db.ticket.create({ data: { guildId: G1, number: 98765, channelId: approvalChannel, ownerId: normal.user.discordId, category: "Dashboard-Freigabe", status: "open" } });
+    const wrongOwner = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED", ticketUrl } });
+    expect(wrongOwner.statusCode).toBe(400);
+    await db.ticket.update({ where: { channelId: approvalChannel }, data: { ownerId: pending.user.discordId } });
+    const wrongGuild = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED", ticketUrl: `https://discord.com/channels/${G2}/${approvalChannel}` } });
+    expect(wrongGuild.statusCode).toBe(400);
+    await db.ticket.update({ where: { channelId: approvalChannel }, data: { status: "closed" } });
+    const closed = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED", ticketUrl } });
+    expect(closed.statusCode).toBe(400);
+    await db.ticket.update({ where: { channelId: approvalChannel }, data: { status: "open", category: "Support" } });
+    const wrongCategory = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED", ticketUrl } });
+    expect(wrongCategory.statusCode).toBe(400);
+    await db.ticket.update({ where: { channelId: approvalChannel }, data: { category: "Dashboard-Freigabe" } });
+    const approve = await app.inject({ method: "PATCH", url: approvalPath, headers: approvalHeaders, payload: { status: "APPROVED", reason: "ok", ticketUrl } });
     expect(approve.statusCode).toBe(200);
     expect(approve.json().accessTokenEnc).toBeUndefined();
 
