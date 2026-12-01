@@ -31,3 +31,22 @@ In Discord Developer Portal → OAuth2 → Redirects exakt https://dashboard.liv
 
 ## 5. Prüfen
 Root-Website, Login, Kontofreigabe, Serverauswahl und Panel-Aktionen auf einem eigenen Testserver prüfen. Ohne aktiven Host ist nur die öffentliche Website erreichbar. Keine echten Zugangsdaten ins öffentliche GitHub-Repository schreiben.
+
+
+## DBase: minimale Umgebungsvariablen und Ticket-Freigabe
+Der Root-`Dockerfile` startet Bot, API und Dashboard. In DBase unter Quelle & Build: Dockerfile, Pfad Dockerfile, Kontext ., Start-Befehl/Stage leer. In Variablen (nur dort, nie im öffentlichen Repository) eintragen:
+```dotenv
+PUBLIC_URL=https://dashboard.livery-lab.app
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+DISCORD_BOT_TOKEN=
+OWNER_DISCORD_IDS=
+SUPPORT_GUILD_ID=
+SESSION_SECRET=
+ENCRYPTION_KEY=
+DATABASE_URL=
+REDIS_URL=
+```
+Die Docker-Standardwerte sind NODE_ENV=production, PORT=3000, START_BOT=true. Die beiden Schlüssel einmalig privat erzeugen (openssl rand -hex 32); nicht bei jedem Deployment wechseln. Externe PostgreSQL- und Redis-Dienste müssen erreichbar sein. HTTPS-Proxy für dashboard.livery-lab.app auf Port 3000 konfigurieren. Der Bot braucht die notwendigen Discord-Intents.
+
+Der Owner meldet sich zuerst an und richtet in seinem offiziellen LiveryLab-Server das integrierte Ticketmodul ein. Die Kategorie muss exakt **Dashboard-Freigabe** heißen. Den offiziellen Server über SUPPORT_GUILD_ID (Server-ID, nicht Benutzer-ID) festlegen. Nutzer melden sich an, erhalten PENDING und öffnen über https://discord.gg/mqRSEbb4zA ein Freigabeticket. Die Teamleitung kopiert den Kanallink des offenen Tickets, sucht den Nutzer im globalen Admin-Dashboard und fügt den Link bei Freigeben ein. Die API verifiziert Server-ID, Ticketinhaber, Kategorie und offenen Status in der Bot-Datenbank. Ein Ticket eines anderen Bots wird nicht erkannt. Der Ticketkanal wird im Audit-Log dokumentiert. Nur die in OWNER_DISCORD_IDS konfigurierten Betreiber werden beim Login ohne Ticket freigeschaltet. Bestehende freigeschaltete Nutzer behalten ihren Zugang.
