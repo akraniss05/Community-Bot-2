@@ -9,6 +9,7 @@ const schema = z.object({
   DISCORD_CLIENT_SECRET: z.string().min(1),
   DISCORD_BOT_TOKEN: z.string().min(1),
   OWNER_DISCORD_IDS: z.string().default("").transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean)),
+  SUPPORT_GUILD_ID: z.string().regex(/^\d{17,20}$/).optional(),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET muss >= 32 Zeichen haben"),
   ENCRYPTION_KEY: z.string().min(32),
   DATABASE_URL: z.string().min(1),
