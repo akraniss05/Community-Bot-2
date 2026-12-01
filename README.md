@@ -48,3 +48,12 @@ LiveryLab Community Bot
 ## Community-Bot-2: Website zuerst, Bot getrennt
 
 [Schritt-fuer-Schritt-Anleitung](docs/GET_STARTED_COMMUNITY_BOT_2.md) | `docker-compose.web.yml` | `docker-compose.bot.yml`
+
+
+### Hosting der Original-Website (ohne Bot-Prozess)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/akraniss05/Community-Bot-2)
+
+[Render-Einrichtung, Discord OAuth2 und Domain-Wechsel](docs/RENDER_SETUP.md)
+
+Der Blueprint startet Next.js und Fastify in einem Webservice. Eine externe PostgreSQL-Datenbank und ein authentifizierter Redis-Dienst werden auch vom späteren Bot-Host genutzt. Der Free-Tarif dient zum Testen (Kaltstart und flüchtiger Dateispeicher); für Dauerbetrieb und dauerhafte Backup-Dateien ist ein geeigneter Host erforderlich. Keine Secrets in GitHub eintragen.
