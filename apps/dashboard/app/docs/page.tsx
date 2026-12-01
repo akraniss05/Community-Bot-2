@@ -10,7 +10,8 @@ export default function Docs() {
       <h2>Einrichtung</h2>
       <ul>
         <li>Lade den Bot über <a href="/invite">Bot einladen</a> auf deinen Server ein.</li>
-        <li>Melde dich im Dashboard mit Discord an. Neue Konten gibt der Betreiber frei.</li>
+        <li>Melde dich im Dashboard mit Discord an. Neue Konten werden über ein Ticket der Kategorie Dashboard-Freigabe im offiziellen LiveryLab-Discord freigeschaltet.</li>
+        <li><a href="https://discord.gg/mqRSEbb4zA">LiveryLab-Discord beitreten und Freigabeticket erstellen.</a></li>
         <li>Wähle deinen Server und starte den Einrichtungsassistenten. Vorlagen zeigen vor dem Übernehmen eine Vorschau.</li>
         <li>Panels (Tickets, Verifizierung, Rollenmenüs, Bewerbungen, Teamlisten, Honeypot) veröffentlichst du mit „Im Discord veröffentlichen“ auf der Modulseite.</li>
       </ul>
