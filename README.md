@@ -60,4 +60,4 @@ Der Blueprint startet Next.js und Fastify in einem Webservice. Eine externe Post
 
 ### GitHub Pages (gewünschtes Hosting) + eigener Bot-Host
 
-[Einrichtung für livery-lab.app](docs/GITHUB_PAGES_SETUP.md) – öffentliche Originalwebsite auf GitHub Pages, authentifiziertes Original-Dashboard und API auf `dashboard.livery-lab.app` beim eigenen Bot-Host. Render ist optional und für diese Architektur nicht erforderlich.
+[Einrichtung für livery-lab.app](docs/GITHUB_PAGES_SETUP.md) – öffentliche Originalwebsite und vollständiges Original-Dashboard auf GitHub Pages. Die API und der Bot laufen beim eigenen DBase-Host, die API ist über `api.livery-lab.app` erreichbar. Der optionale integrierte Cloudflare Tunnel verbindet die API ohne öffentliche Host-IP. Render ist nicht erforderlich.
