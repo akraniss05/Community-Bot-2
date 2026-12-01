@@ -77,6 +77,27 @@ d("API", () => {
     await db.$disconnect();
   });
 
+  it("Static Pages: strict CORS, public invite and OAuth redirect to frontend", async () => {
+    const frontend = "https://livery-lab.app";
+    const splitEnv = { ...env, FRONTEND_URL: frontend, PUBLIC_URL: "https://api.livery-lab.app", DISCORD_CLIENT_ID: "100000000000000001" };
+    const split = await buildApp({ db, discord, env: splitEnv, bus });
+    try {
+      const cors = await split.inject({ method: "OPTIONS", url: "/api/auth/me", headers: { origin: frontend, "access-control-request-method": "GET" } });
+      expect(cors.statusCode).toBe(204);
+      expect(cors.headers["access-control-allow-origin"]).toBe(frontend);
+      expect(cors.headers["access-control-allow-credentials"]).toBe("true");
+      const foreign = await split.inject({ url: "/api/public/config", headers: { origin: "https://foreign.example" } });
+      expect(foreign.headers["access-control-allow-origin"]).not.toBe("https://foreign.example");
+      const invite = await split.inject({ url: "/api/public/config", headers: { origin: frontend } });
+      expect(invite.json().inviteUrl).toContain("client_id=100000000000000001");
+      const login = await split.inject({ url: "/api/auth/login" });
+      const url = new URL(String(login.headers.location));
+      expect(url.searchParams.get("redirect_uri")).toBe("https://api.livery-lab.app/api/auth/callback");
+      const invalid = await split.inject({ url: "/api/auth/callback?code=x&state=y" });
+      expect(invalid.headers.location).toBe(frontend + "/login/?error=state");
+    } finally { await split.close(); }
+  });
+
   it("Health + Sicherheitsheader", async () => {
     const r = await app.inject({ url: "/health" });
     expect(r.statusCode).toBe(200);
