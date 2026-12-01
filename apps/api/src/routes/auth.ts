@@ -18,7 +18,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const url = new URL("https://discord.com/oauth2/authorize");
     url.search = new URLSearchParams({
       client_id: env.DISCORD_CLIENT_ID, response_type: "code", redirect_uri: redirectUri(env),
-      scope: "identify guilds", state, prompt: "none",
+      scope: "identify guilds", state,
     }).toString();
     return reply.redirect(url.toString());
   });
