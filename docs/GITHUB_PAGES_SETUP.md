@@ -1,52 +1,40 @@
-# GitHub Pages + eigener Bot-Host
+# LiveryLab: GitHub Pages + DBase
 
-## Architektur
-- https://livery-lab.app – öffentliche Originalwebsite von Claude, automatisch per GitHub Actions auf GitHub Pages veröffentlicht.
-- https://dashboard.livery-lab.app – Claudes vollständiges dynamisches Dashboard, Discord OAuth2 und Fastify-API auf deinem Bot-Host.
-- Bot, PostgreSQL und Redis: eigener Host bzw. abgesicherte Dienste. Die Anwendung benötigt Node.js 22 oder Docker. Der Host muss dauerhaft einen HTTPS-Webdienst auf Port 3000 (hinter einem Reverse Proxy) ermöglichen; ein reiner Discord-Prozess ohne Web-Port genügt nicht.
+## Architecture (current)
+- https://livery-lab.app – original public site AND original dashboard frontend on GitHub Pages.
+- https://livery-lab.app/dashboard/ – server selection and modules. Server and module identifiers are client-side query parameters, so GitHub Pages can serve all routes.
+- https://livery-lab.app/invite/ – public bot invitation.
+- https://api.livery-lab.app – HTTPS API and Discord OAuth callback, connected to DBase. This is not a second website.
+- DBase runs the Discord bot and API; PostgreSQL (Neon) and Redis (Upstash) remain unchanged.
+- The API permits credentialed CORS only from https://livery-lab.app. OAuth state, sessions, CSRF and ticket-only approval remain server-side.
 
-Das GitHub-Pages-Build verändert nur eine temporäre Kopie. Originaldesign, Assets, CSS, Bot und Dashboard bleiben im Repository. Die öffentlichen Seiten enthalten echte Links zum Dashboard-Host. Keine API-Secrets werden in den Pages-Build übernommen.
-
-## 1. Alte Domain freigeben
-https://github.com/akraniss05/NovaLab-Community-bot/settings/pages
-Unpublish site und Custom Domain entfernen. Das alte Repository ist bereits leer. Die Domain anschließend unmittelbar beim neuen Repository hinterlegen.
-
-## 2. GitHub Pages aktivieren
+## 1. GitHub Pages
 https://github.com/akraniss05/Community-Bot-2/settings/pages
-Source: GitHub Actions; Custom domain: livery-lab.app. Enforce HTTPS aktivieren, sobald das Zertifikat bereit ist.
-https://github.com/akraniss05/Community-Bot-2/actions/workflows/pages.yml
-Run workflow, Branch main. Der Workflow baut Claudes öffentliche Originalseiten.
+Source: GitHub Actions. Custom domain: livery-lab.app. Enforce HTTPS. Existing GitHub Pages DNS A records at @ and www CNAME stay unchanged. Do not assign the API hostname to GitHub.
+The old dashboard.livery-lab.app subdomain is no longer needed for frontend navigation.
 
-## 3. DNS
-Die Root-Domain verbleibt bei GitHub Pages: A @ auf 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153. CNAME www auf akraniss05.github.io.
-Zusätzlich für dashboard einen A- oder CNAME-Eintrag nach den konkreten Angaben des Bot-Hosters erstellen. Keine Platzhalter als echte DNS-Werte verwenden.
-Wenn zwischenzeitlich Render-DNS-Einträge gesetzt wurden, durch GitHub-Pages-Einträge ersetzen. Mail-Einträge unverändert lassen.
-
-## 4. Bot-Host
-Repo https://github.com/akraniss05/Community-Bot-2 verbinden bzw. den Quellcode herunterladen. Auf einem Docker-fähigen Host .env anhand .env.example anlegen und PUBLIC_URL=https://dashboard.livery-lab.app setzen. Die Discord-Anwendungsdaten, OWNER_DISCORD_IDS, SESSION_SECRET, ENCRYPTION_KEY, POSTGRES_PASSWORD, DATABASE_URL und REDIS_URL als Secrets setzen.
-Für den vollständigen Stack: docker compose up -d --build
-Oder Web + API und Bot separat über docker-compose.web.yml und docker-compose.bot.yml mit gemeinsamer externer PostgreSQL- und Redis-Verbindung starten.
-Am Host HTTPS für dashboard.livery-lab.app auf den Dashboard-Port 3000 konfigurieren. Die API bleibt intern. Alternativ einen Node-fähigen Webservice mit bash scripts/render-build.sh und bash scripts/render-start.sh starten (unabhängig von Render; PUBLIC_URL explizit setzen); den Bot als separaten Prozess mit pnpm --filter @liverylab/bot start betreiben, nachdem pnpm db:generate und pnpm --filter @liverylab/bot build ausgeführt wurden.
-In Discord Developer Portal → OAuth2 → Redirects exakt https://dashboard.livery-lab.app/api/auth/callback hinterlegen.
-
-## 5. Prüfen
-Root-Website, Login, Kontofreigabe, Serverauswahl und Panel-Aktionen auf einem eigenen Testserver prüfen. Ohne aktiven Host ist nur die öffentliche Website erreichbar. Keine echten Zugangsdaten ins öffentliche GitHub-Repository schreiben.
-
-
-## DBase: minimale Umgebungsvariablen und Ticket-Freigabe
-Der Root-`Dockerfile` startet Bot, API und Dashboard. In DBase unter Quelle & Build: Dockerfile, Pfad Dockerfile, Kontext ., Start-Befehl/Stage leer. In Variablen (nur dort, nie im öffentlichen Repository) eintragen:
+## 2. DBase variables
+Keep your existing Discord credentials, owner and support guild IDs, PostgreSQL, Redis and encryption/session keys unchanged. Replace the old PUBLIC_URL entry (do not duplicate it) and add FRONTEND_URL:
 ```dotenv
-PUBLIC_URL=https://dashboard.livery-lab.app
-DISCORD_CLIENT_ID=
-DISCORD_CLIENT_SECRET=
-DISCORD_BOT_TOKEN=
-OWNER_DISCORD_IDS=
-SUPPORT_GUILD_ID=
-SESSION_SECRET=
-ENCRYPTION_KEY=
-DATABASE_URL=
-REDIS_URL=
+PUBLIC_URL=https://api.livery-lab.app
+FRONTEND_URL=https://livery-lab.app
 ```
-Die Docker-Standardwerte sind NODE_ENV=production, PORT=3000, START_BOT=true. Die beiden Schlüssel einmalig privat erzeugen (openssl rand -hex 32); nicht bei jedem Deployment wechseln. Externe PostgreSQL- und Redis-Dienste müssen erreichbar sein. HTTPS-Proxy für dashboard.livery-lab.app auf Port 3000 konfigurieren. Der Bot braucht die notwendigen Discord-Intents.
+The root Dockerfile already supplies these defaults but existing DBase variables override them. The default internal API port is 4000, and the optional existing Next server listens on 3000. No production secrets go in GitHub.
 
-Der Owner meldet sich zuerst an und richtet in seinem offiziellen LiveryLab-Server das integrierte Ticketmodul ein. Die Kategorie muss exakt **Dashboard-Freigabe** heißen. Den offiziellen Server über SUPPORT_GUILD_ID (Server-ID, nicht Benutzer-ID) festlegen. Nutzer melden sich an, erhalten PENDING und öffnen über https://discord.gg/mqRSEbb4zA ein Freigabeticket. Die Teamleitung kopiert den Kanallink des offenen Tickets, sucht den Nutzer im globalen Admin-Dashboard und fügt den Link bei Freigeben ein. Die API verifiziert Server-ID, Ticketinhaber, Kategorie und offenen Status in der Bot-Datenbank. Ein Ticket eines anderen Bots wird nicht erkannt. Der Ticketkanal wird im Audit-Log dokumentiert. Nur die in OWNER_DISCORD_IDS konfigurierten Betreiber werden beim Login ohne Ticket freigeschaltet. Bestehende freigeschaltete Nutzer behalten ihren Zugang.
+## 3. Expose only the API
+Option A: if DBase provides a public HTTPS reverse proxy, map api.livery-lab.app to the container's port 3000, which proxies /api internally. Use the actual provider-supplied DNS target. Do not guess its IP.
+Option B: if DBase allows outgoing TCP port 7844, use the built-in optional Cloudflare connector. At https://one.dash.cloudflare.com/ create a remotely managed Cloudflared tunnel in Networks / Connectors / Tunnels. Name it LiveryLab-API. Select Docker. Copy only the tunnel token into a private DBase environment variable called TUNNEL_TOKEN. In the tunnel's public application route choose subdomain api, domain livery-lab.app, service type HTTP, URL 127.0.0.1:4000. Cloudflare creates the API DNS record automatically. Do not attach Cloudflare Access authentication to the public Discord OAuth/API route; the app already has authentication. Do not cache API responses at Cloudflare. Do not expose PostgreSQL or Redis through the tunnel.
+Redeploy DBase with the root Dockerfile. The tunnel connector starts only when TUNNEL_TOKEN is set, and uses outbound HTTP/2. If the provider blocks port 7844, the tunnel cannot connect; contact DBase for a public HTTPS endpoint. No Render service is required.
+Verify https://api.livery-lab.app/api/public/status before testing login.
+
+## 4. Discord OAuth2
+In the application at https://discord.com/developers/applications add https://api.livery-lab.app/api/auth/callback under OAuth2 Redirects.
+The frontend initiates authentication against the API, which redirects back to the static frontend after login.
+Keep the bot public and enable Server Members and Message Content intents as required.
+To make the invite independent of API connectivity, add the public application ID (not the secret/token) as repository Actions variable DISCORD_CLIENT_ID at https://github.com/akraniss05/Community-Bot-2/settings/variables/actions. Run the Pages workflow again. If absent, the invite page obtains the URL from /api/public/config once the API is reachable.
+
+## 5. Ticket approval
+OWNER_DISCORD_IDS automatically unlocks the operator. Other users remain pending. Configure SUPPORT_GUILD_ID and a ticket category exactly named Dashboard-Freigabe in the integrated ticket module. Authorized admins approve from /admin/ using the actual open ticket channel link. Tickets must belong to the applicant and official support server. No approval based on an arbitrary link or third-party ticket system.
+
+## 6. Verification
+Check GitHub Actions for the static export and CI. Then test the public pages, API status, Discord login, owner rights, a non-owner ticket request and server configuration on a test guild. Static build success does not prove that the private DBase deployment, Cloudflare tunnel or real Discord login works.
