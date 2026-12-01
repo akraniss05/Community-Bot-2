@@ -8,9 +8,9 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docker-compose*.yml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
+    paths: ['apps/**', 'packages/**', 'docker/**', 'Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docker-compose*.yml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
+    paths: ['apps/**', 'packages/**', 'docker/**', 'Dockerfile', 'package.json', 'pnpm-lock.yaml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
 permissions:
   contents: read
 jobs:
@@ -85,7 +85,7 @@ jobs:
           echo "Original dashboard, API, database and OAuth redirect passed"
       - name: Save separate bot source package
         run: |
-          tar --exclude-vcs --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=.env --exclude=claude-project.zip -czf /tmp/liverylab-bot-host.tar.gz apps packages scripts package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json docker docker-compose.bot.yml .env.example .dockerignore docs
+          tar --exclude-vcs --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=.env --exclude=claude-project.zip -czf /tmp/liverylab-bot-host.tar.gz apps packages scripts package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json docker Dockerfile docker-compose.bot.yml .env.example .dockerignore docs
       - uses: actions/upload-artifact@v4
         with:
           name: liverylab-bot-host-source
@@ -101,3 +101,4 @@ jobs:
       - run: docker build -f docker/Dockerfile --target api -t liverylab-api .
       - run: docker build -f docker/Dockerfile --target bot -t liverylab-bot .
       - run: docker build -f docker/Dockerfile --target dashboard -t liverylab-dashboard .
+      - run: docker build -f Dockerfile -t liverylab-dbase .
