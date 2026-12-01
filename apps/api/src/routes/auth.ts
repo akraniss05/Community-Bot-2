@@ -9,6 +9,8 @@ const STATE_COOKIE = "ll_oauth_state";
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   const { db, discord, env, key } = app.deps;
+  const frontend = env.FRONTEND_URL ?? env.PUBLIC_URL;
+  const loginPath = env.FRONTEND_URL ? "/login/" : "/login";
   const secure = env.PUBLIC_URL.startsWith("https://");
   const cookieBase = { path: "/", httpOnly: true, secure, sameSite: "lax" as const, signed: true };
 
@@ -29,14 +31,14 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const unsigned = stateCookie ? req.unsignCookie(stateCookie) : null;
     reply.clearCookie(STATE_COOKIE, { path: "/" });
     if (!q.success || !unsigned?.valid || unsigned.value !== q.data.state) {
-      return reply.redirect(`${env.PUBLIC_URL}/login?error=state`);
+      return reply.redirect(`${frontend}${loginPath}?error=state`);
     }
     let tokens, du;
     try {
       tokens = await discord.exchangeCode(q.data.code, redirectUri(env));
       du = await discord.getUser(tokens.access_token);
     } catch {
-      return reply.redirect(`${env.PUBLIC_URL}/login?error=discord`);
+      return reply.redirect(`${frontend}${loginPath}?error=discord`);
     }
     const isOwner = env.OWNER_DISCORD_IDS.includes(du.id);
     const tokenData = {
@@ -56,7 +58,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       },
     });
     if (user.status === "BANNED" || user.status === "SUSPENDED") {
-      return reply.redirect(`${env.PUBLIC_URL}/login?error=${user.status.toLowerCase()}`);
+      return reply.redirect(`${frontend}${loginPath}?error=${user.status.toLowerCase()}`);
     }
     const token = randomToken(32);
     await db.session.create({
@@ -68,7 +70,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     await db.accessLog.create({ data: { userId: user.id, action: "login", ip: req.ip } });
     app.deps.access.invalidate(user.id);
     reply.setCookie(SESSION_COOKIE, token, { ...cookieBase, maxAge: env.SESSION_DAYS * 86400 });
-    return reply.redirect(`${env.PUBLIC_URL}${user.status === "APPROVED" ? "/dashboard" : "/pending"}`);
+    return reply.redirect(`${frontend}${user.status === "APPROVED" ? "/dashboard" : "/pending"}${env.FRONTEND_URL ? "/" : ""}`);
   });
 
   app.post("/logout", async (req, reply) => {
