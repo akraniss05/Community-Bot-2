@@ -1,0 +1,31 @@
+# Web dashboard + API only. Bot stays on its separate host.
+# External PostgreSQL and Redis must be shared with the eventual bot host.
+services:
+  - type: web
+    name: liverylab-community-dashboard
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: bash scripts/render-build.sh
+    startCommand: bash scripts/render-start.sh
+    healthCheckPath: /api/public/status
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: OWNER_DISCORD_IDS
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
