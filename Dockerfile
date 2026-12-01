@@ -1,8 +1,10 @@
 # DBase single-container deployment: original dashboard + API + Discord bot.
 # No production credentials are needed during the image build.
+FROM cloudflare/cloudflared:2026.11.2 AS tunnel
 FROM node:22-slim
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_HOME=/opt/corepack NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable && apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tini && rm -rf /var/lib/apt/lists/*
+COPY --from=tunnel /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json apps/api/
@@ -21,6 +23,7 @@ RUN pnpm db:generate && pnpm --filter @liverylab/api build && pnpm --filter @liv
  && mkdir -p /app/backups \
  && chown -R node:node /app /opt/corepack /pnpm
 ENV NODE_ENV=production PORT=3000 START_BOT=true BACKUP_DIR=/app/backups
+ENV FRONTEND_URL=https://livery-lab.app PUBLIC_URL=https://api.livery-lab.app
 USER node
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini","--"]
