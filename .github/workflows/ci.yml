@@ -21,7 +21,7 @@ jobs:
         image: postgres:16-alpine
         env: { POSTGRES_USER: liverylab, POSTGRES_PASSWORD: test, POSTGRES_DB: liverylab_test }
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U liverylab -d liverylab_test" --health-interval 5s --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
@@ -68,7 +68,11 @@ jobs:
             if curl -fsS --max-time 3 http://127.0.0.1:10000/api/public/status > /tmp/liverylab-status.json; then break; fi
             sleep 1
           done
-          node -e "const s=require('/tmp/liverylab-status.json'); if(!s.api||!s.database||s.bot.online) process.exit(1)"
+          cat /tmp/liverylab-status.json
+          echo
+          curl -sS --max-time 10 http://127.0.0.1:10000/api/public/stats
+          echo
+          node -e "const s=require('/tmp/liverylab-status.json'); if(!s.api||!s.database||s.bot.online) { console.error('Unexpected status:',s); process.exit(1); }"
           curl -fsS http://127.0.0.1:10000/ -o /tmp/liverylab-home.html
           grep -q 'LiveryLab' /tmp/liverylab-home.html
           curl -fsS http://127.0.0.1:10000/login -o /tmp/liverylab-login.html
