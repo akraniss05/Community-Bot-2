@@ -7,13 +7,15 @@ import { guildIconUrl } from "../discord";
 export const publicRoutes: FastifyPluginAsync = async (app) => {
   const { db, bus } = app.deps;
 
-  app.get("/invite", async (_req, reply) => {
+  const botInviteUrl = () => {
     const id = app.deps.env.DISCORD_CLIENT_ID;
     if (!/^\d{17,20}$/.test(id)) throw new HttpError(503, "not_configured", "Bot-Einladung noch nicht eingerichtet");
     const url = new URL("https://discord.com/oauth2/authorize");
     url.search = new URLSearchParams({ client_id: id, scope: "bot applications.commands", permissions: "1101927607414" }).toString();
-    return reply.redirect(url.toString());
-  });
+    return url.toString();
+  };
+  app.get("/invite", async (_req, reply) => reply.redirect(botInviteUrl()));
+  app.get("/config", async () => ({ inviteUrl: botInviteUrl() }));
 
   app.get("/stats", async (_req, reply) => {
     reply.header("Cache-Control", "public, max-age=300");
