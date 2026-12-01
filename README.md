@@ -57,3 +57,7 @@ LiveryLab Community Bot
 [Render-Einrichtung, Discord OAuth2 und Domain-Wechsel](docs/RENDER_SETUP.md)
 
 Der Blueprint startet Next.js und Fastify in einem Webservice. Eine externe PostgreSQL-Datenbank und ein authentifizierter Redis-Dienst werden auch vom späteren Bot-Host genutzt. Der Free-Tarif dient zum Testen (Kaltstart und flüchtiger Dateispeicher); für Dauerbetrieb und dauerhafte Backup-Dateien ist ein geeigneter Host erforderlich. Keine Secrets in GitHub eintragen.
+
+### GitHub Pages (gewünschtes Hosting) + eigener Bot-Host
+
+[Einrichtung für livery-lab.app](docs/GITHUB_PAGES_SETUP.md) – öffentliche Originalwebsite auf GitHub Pages, authentifiziertes Original-Dashboard und API auf `dashboard.livery-lab.app` beim eigenen Bot-Host. Render ist optional und für diese Architektur nicht erforderlich.
