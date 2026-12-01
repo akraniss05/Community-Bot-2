@@ -73,12 +73,16 @@ jobs:
           curl -sS --max-time 10 http://127.0.0.1:10000/api/public/stats
           echo
           node -e "const s=require('/tmp/liverylab-status.json'); if(!s.api||!s.database||s.bot.online) { console.error('Unexpected status:',s); process.exit(1); }"
+          echo "Checking original home and login HTTP responses"
           curl -fsS http://127.0.0.1:10000/ -o /tmp/liverylab-home.html
-          grep -q 'LiveryLab' /tmp/liverylab-home.html
+          grep -qi 'LiveryLab' /tmp/liverylab-home.html || { echo "Home branding missing"; exit 1; }
           curl -fsS http://127.0.0.1:10000/login -o /tmp/liverylab-login.html
-          grep -q 'Mit Discord anmelden' /tmp/liverylab-login.html
+          # Login text hydrates in the browser because the page uses useSearchParams and Suspense.
+          # The OAuth redirect is tested independently; do not assume client-only text is in initial HTML.
+          echo "Checking actual OAuth redirect"
           curl -sS -D /tmp/liverylab-oauth-headers -o /dev/null http://127.0.0.1:10000/api/auth/login
-          grep -qi '^location: https://discord.com/oauth2/authorize' /tmp/liverylab-oauth-headers
+          node -e "const fs=require('node:fs');const h=fs.readFileSync('/tmp/liverylab-oauth-headers','utf8');const m=h.match(/^location:\\s*(.+)$/im);if(!m){console.error('No OAuth redirect');process.exit(1)}const u=new URL(m[1].trim());if(u.origin!=='https://discord.com'||u.pathname!=='/oauth2/authorize'||u.searchParams.get('redirect_uri')!=='http://localhost:10000/api/auth/callback'||u.searchParams.get('prompt')==='none'){console.error('Invalid OAuth redirect');process.exit(1)}"
+          echo "Original dashboard, API, database and OAuth redirect passed"
       - name: Save separate bot source package
         run: |
           tar --exclude-vcs --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=.env --exclude=claude-project.zip -czf /tmp/liverylab-bot-host.tar.gz apps packages scripts package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json docker docker-compose.bot.yml .env.example .dockerignore docs
