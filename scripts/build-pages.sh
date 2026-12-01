@@ -3,7 +3,7 @@
 # Changes below apply only to the CI checkout; the normal Next server remains supported.
 set -euo pipefail
 export NEXT_TELEMETRY_DISABLED=1
-export API_ORIGIN="${API_ORIGIN:-https://api.livery-lab.app}"
+export API_ORIGIN="${API_ORIGIN:-https://public-api.livery-lab.app}"
 export NEXT_PUBLIC_API_ORIGIN="$API_ORIGIN"
 python3 - <<'PY'
 import os, pathlib, shutil, re, json

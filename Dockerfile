@@ -23,7 +23,7 @@ RUN pnpm db:generate && pnpm --filter @liverylab/api build && pnpm --filter @liv
  && mkdir -p /app/backups \
  && chown -R node:node /app /opt/corepack /pnpm
 ENV NODE_ENV=production PORT=3000 START_BOT=true BACKUP_DIR=/app/backups
-ENV FRONTEND_URL=https://livery-lab.app PUBLIC_URL=https://api.livery-lab.app
+ENV FRONTEND_URL=https://livery-lab.app PUBLIC_URL=https://public-api.livery-lab.app
 USER node
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini","--"]
