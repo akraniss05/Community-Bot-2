@@ -8,9 +8,9 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docker-compose*.yml']
+    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docker-compose*.yml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml']
+    paths: ['apps/**', 'packages/**', 'docker/**', 'package.json', 'pnpm-lock.yaml', 'scripts/**', 'render.yaml', '.github/workflows/ci.yml']
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,10 @@ jobs:
         env: { POSTGRES_USER: liverylab, POSTGRES_PASSWORD: test, POSTGRES_DB: liverylab_test }
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://liverylab:test@localhost:5432/liverylab_test
       TEST_DATABASE_URL: postgresql://liverylab:test@localhost:5432/liverylab_test
@@ -38,7 +42,39 @@ jobs:
       - run: pnpm --filter @liverylab/database migrate:deploy
       - run: pnpm -r typecheck
       - run: pnpm test
-      - run: pnpm --filter @liverylab/api build && pnpm --filter @liverylab/bot build && pnpm --filter @liverylab/dashboard build
+      - run: pnpm --filter @liverylab/bot build
+      - name: Build original dashboard using Render build script
+        env:
+          DISCORD_CLIENT_ID: "100000000000000001"
+        run: bash scripts/render-build.sh
+      - name: Smoke-test Render startup without Discord connection
+        env:
+          PUBLIC_URL: http://localhost:10000
+          DISCORD_CLIENT_ID: "100000000000000001"
+          DISCORD_CLIENT_SECRET: "test-only-client-secret"
+          DISCORD_BOT_TOKEN: "test-only-not-a-real-token"
+          OWNER_DISCORD_IDS: "100000000000000002"
+          SESSION_SECRET: "test-only-session-secret-not-for-production"
+          ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          REDIS_URL: redis://127.0.0.1:6379
+          PORT: "10000"
+        run: |
+          set -euo pipefail
+          bash scripts/render-start.sh > /tmp/liverylab-host.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/liverylab-host.log' EXIT
+          for i in $(seq 1 90); do
+            kill -0 "$pid" 2>/dev/null || exit 1
+            if curl -fsS --max-time 3 http://127.0.0.1:10000/api/public/status > /tmp/liverylab-status.json; then break; fi
+            sleep 1
+          done
+          node -e "const s=require('/tmp/liverylab-status.json'); if(!s.api||!s.database||s.bot.online) process.exit(1)"
+          curl -fsS http://127.0.0.1:10000/ -o /tmp/liverylab-home.html
+          grep -q 'LiveryLab' /tmp/liverylab-home.html
+          curl -fsS http://127.0.0.1:10000/login -o /tmp/liverylab-login.html
+          grep -q 'Mit Discord anmelden' /tmp/liverylab-login.html
+          curl -sS -D /tmp/liverylab-oauth-headers -o /dev/null http://127.0.0.1:10000/api/auth/login
+          grep -qi '^location: https://discord.com/oauth2/authorize' /tmp/liverylab-oauth-headers
       - name: Save separate bot source package
         run: |
           tar --exclude-vcs --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=.env --exclude=claude-project.zip -czf /tmp/liverylab-bot-host.tar.gz apps packages scripts package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json docker docker-compose.bot.yml .env.example .dockerignore docs
