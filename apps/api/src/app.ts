@@ -1,5 +1,6 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { ZodError } from "zod";
@@ -50,6 +51,14 @@ export async function buildApp(deps: Deps) {
     contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
     crossOriginResourcePolicy: { policy: "same-site" },
   });
+  if (deps.env.FRONTEND_URL) {
+    await app.register(cors, {
+      origin: deps.env.FRONTEND_URL,
+      credentials: true,
+      methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "X-CSRF-Token"],
+    });
+  }
   await app.register(cookie, { secret: deps.env.SESSION_SECRET });
   await app.register(rateLimit, {
     max: 180,
