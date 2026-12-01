@@ -5,6 +5,7 @@ const schema = z.object({
   API_PORT: z.coerce.number().default(4000),
   API_HOST: z.string().default("0.0.0.0"),
   PUBLIC_URL: z.string().url().default("http://localhost:3000"),
+  FRONTEND_URL: z.string().url().refine((s) => new URL(s).origin === s, "FRONTEND_URL muss ein Origin ohne Pfad sein").optional(),
   DISCORD_CLIENT_ID: z.string().min(1),
   DISCORD_CLIENT_SECRET: z.string().min(1),
   DISCORD_BOT_TOKEN: z.string().min(1),
