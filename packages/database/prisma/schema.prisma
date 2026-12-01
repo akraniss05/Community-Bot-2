@@ -1,0 +1,505 @@
+// LiveryLab Community Bot – Datenbankschema
+// Alle serverbezogenen Daten sind über guildId (Discord Server ID) getrennt.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GlobalRole {
+  OWNER
+  SUPER_ADMIN
+  ADMIN
+  SUPPORT
+  USER
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id              String     @id @default(cuid())
+  discordId       String     @unique
+  username        String
+  avatar          String?
+  globalRole      GlobalRole @default(USER)
+  status          UserStatus @default(PENDING)
+  locale          String     @default("de")
+  accessTokenEnc  String?
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+  statusReason    String?
+  notes           String?
+  statusChangedBy String?
+  createdAt       DateTime   @default(now())
+  lastLoginAt     DateTime?
+  sessions        Session[]
+  accessLogs      AccessLog[]
+
+  @@index([status])
+}
+
+model Session {
+  id        String    @id // sha256(token)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+  lastSeen  DateTime  @default(now())
+  revokedAt DateTime?
+
+  @@index([userId])
+}
+
+model AccessLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Audit-Log für Dashboard- und Owner-Aktionen
+model AuditLog {
+  id        String   @id @default(cuid())
+  guildId   String?
+  actorId   String // Discord-ID
+  action    String
+  target    String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([createdAt])
+}
+
+model Guild {
+  id          String    @id // Discord Server ID
+  name        String
+  icon        String?
+  ownerId     String?
+  memberCount Int       @default(0)
+  botPresent  Boolean   @default(true)
+  suspended   Boolean   @default(false)
+  setupDone   Boolean   @default(false)
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+  updatedAt   DateTime  @updatedAt
+  modules     ModuleConfig[]
+}
+
+model ModuleConfig {
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  module    String
+  enabled   Boolean  @default(false)
+  config    Json     @default("{}")
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@id([guildId, module])
+}
+
+model ConfigHistory {
+  id        String   @id @default(cuid())
+  guildId   String
+  module    String
+  version   Int
+  enabled   Boolean
+  config    Json
+  changedBy String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, module, version])
+}
+
+model GuildCounter {
+  guildId String
+  key     String
+  value   Int    @default(0)
+
+  @@id([guildId, key])
+}
+
+model ModCase {
+  id              String    @id @default(cuid())
+  guildId         String
+  caseNumber      Int
+  type            String // warn, timeout, kick, ban, softban, unban, untimeout, note
+  userId          String
+  userTag         String?
+  moderatorId     String
+  reason          String?
+  durationSeconds Int?
+  expiresAt       DateTime?
+  active          Boolean   @default(true)
+  evidence        String[]  @default([])
+  automatic       Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  appeals         Appeal[]
+
+  @@unique([guildId, caseNumber])
+  @@index([guildId, userId])
+  @@index([guildId, type, active])
+  @@index([expiresAt])
+}
+
+model ModNote {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, userId])
+}
+
+model Appeal {
+  id         String   @id @default(cuid())
+  guildId    String
+  caseId     String
+  modCase    ModCase  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  userId     String
+  content    String
+  status     String   @default("open") // open, accepted, denied
+  reviewerId String?
+  createdAt  DateTime @default(now())
+
+  @@unique([caseId, userId])
+  @@index([guildId, status])
+}
+
+model Ticket {
+  id              String    @id @default(cuid())
+  guildId         String
+  number          Int
+  channelId       String    @unique
+  ownerId         String
+  category        String
+  status          String    @default("open") // open, closed
+  priority        String    @default("normal")
+  claimedBy       String?
+  answers         Json?
+  createdAt       DateTime  @default(now())
+  firstResponseAt DateTime?
+  lastActivityAt  DateTime  @default(now())
+  closedAt        DateTime?
+  closedBy        String?
+  rating          Int?
+  transcript      String?
+  notes           String[]  @default([])
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+  @@index([guildId, ownerId, status])
+}
+
+model TicketBlacklist {
+  guildId   String
+  userId    String
+  reason    String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@id([guildId, userId])
+}
+
+model TempVoiceChannel {
+  channelId  String   @id
+  guildId    String
+  ownerId    String
+  creatorId  String
+  createdAt  DateTime @default(now())
+
+  @@index([guildId])
+  @@index([guildId, ownerId])
+}
+
+model MemberXp {
+  guildId      String
+  userId       String
+  xp           Int      @default(0)
+  weeklyXp     Int      @default(0)
+  monthlyXp    Int      @default(0)
+  messages     Int      @default(0)
+  voiceMinutes Int      @default(0)
+  lastXpAt     DateTime @default(now())
+  periodWeek   String   @default("")
+  periodMonth  String   @default("")
+
+  @@id([guildId, userId])
+  @@index([guildId, xp])
+  @@index([guildId, weeklyXp])
+  @@index([guildId, monthlyXp])
+}
+
+model Giveaway {
+  id            String    @id @default(cuid())
+  guildId       String
+  channelId     String
+  messageId     String?
+  prize         String
+  description   String?
+  winnerCount   Int       @default(1)
+  hostId        String
+  startsAt      DateTime  @default(now())
+  endsAt        DateTime
+  ended         Boolean   @default(false)
+  paused        Boolean   @default(false)
+  requiredRoles String[]  @default([])
+  excludedRoles String[]  @default([])
+  minLevel      Int       @default(0)
+  minMemberDays Int       @default(0)
+  winners       String[]  @default([])
+  drawLog       Json?
+  createdAt     DateTime  @default(now())
+  entries       GiveawayEntry[]
+
+  @@index([guildId, ended])
+  @@index([ended, endsAt])
+}
+
+model GiveawayEntry {
+  giveawayId String
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  userId     String
+  entries    Int      @default(1)
+  createdAt  DateTime @default(now())
+
+  @@id([giveawayId, userId])
+}
+
+model Suggestion {
+  id        String   @id @default(cuid())
+  guildId   String
+  number    Int
+  authorId  String
+  content   String
+  channelId String
+  messageId String?
+  threadId  String?
+  status    String   @default("open") // open, review, planned, accepted, denied, implemented
+  reason    String?
+  up        Int      @default(0)
+  down      Int      @default(0)
+  createdAt DateTime @default(now())
+  votes     SuggestionVote[]
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+}
+
+model SuggestionVote {
+  suggestionId String
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  userId       String
+  value        Int
+
+  @@id([suggestionId, userId])
+}
+
+model Application {
+  id         String   @id @default(cuid())
+  guildId    String
+  form       String
+  userId     String
+  answers    Json
+  status     String   @default("pending") // pending, accepted, denied, waitlist, interview
+  reviewerId String?
+  note       String?
+  channelId  String?
+  messageId  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([guildId, userId, form])
+  @@index([guildId, status])
+}
+
+model SecurityEvent {
+  id            String   @id @default(cuid())
+  guildId       String
+  type          String // raid, nuke, honeypot, young_account, suspicious_name, automod, verification
+  userId        String?
+  details       Json?
+  resolved      Boolean  @default(false)
+  falsePositive Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([guildId, type])
+}
+
+model Quarantine {
+  guildId       String
+  userId        String
+  reason        String
+  previousRoles String[] @default([])
+  createdAt     DateTime @default(now())
+  releasedAt    DateTime?
+  releasedBy    String?
+
+  @@id([guildId, userId])
+}
+
+model LogEntry {
+  id        String   @id @default(cuid())
+  guildId   String
+  event     String
+  userId    String?
+  channelId String?
+  summary   String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([guildId, event])
+}
+
+model StatDaily {
+  guildId        String
+  date           String // YYYY-MM-DD
+  joins          Int    @default(0)
+  leaves         Int    @default(0)
+  messages       Int    @default(0)
+  voiceMinutes   Int    @default(0)
+  cases          Int    @default(0)
+  tickets        Int    @default(0)
+  verifications  Int    @default(0)
+  securityEvents Int    @default(0)
+  boosts         Int    @default(0)
+  memberCount    Int    @default(0)
+  activeUsers    Int    @default(0)
+
+  @@id([guildId, date])
+}
+
+model StatHourly {
+  guildId  String
+  weekday  Int // 0-6
+  hour     Int // 0-23
+  messages Int @default(0)
+
+  @@id([guildId, weekday, hour])
+}
+
+model Afk {
+  guildId String
+  userId  String
+  reason  String
+  since   DateTime @default(now())
+
+  @@id([guildId, userId])
+}
+
+model Birthday {
+  guildId       String
+  userId        String
+  day           Int
+  month         Int
+  lastCelebrated Int @default(0)
+
+  @@id([guildId, userId])
+  @@index([month, day])
+}
+
+model StarboardEntry {
+  guildId            String
+  messageId          String
+  starboardMessageId String?
+  count              Int    @default(0)
+
+  @@id([guildId, messageId])
+}
+
+model CountingState {
+  guildId    String  @id
+  current    Int     @default(0)
+  lastUserId String?
+  best       Int     @default(0)
+}
+
+model ScheduledState {
+  guildId    String
+  key        String
+  lastSentAt DateTime
+
+  @@id([guildId, key])
+}
+
+model VerificationState {
+  guildId   String
+  userId    String
+  attempts  Int      @default(0)
+  answer    String?
+  pending   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([guildId, userId])
+}
+
+model TempRole {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  roleId    String
+  expiresAt DateTime
+  reason    String?
+
+  @@index([expiresAt])
+}
+
+model MemberSeen {
+  guildId   String
+  userId    String
+  firstJoin DateTime @default(now())
+  joins     Int      @default(1)
+
+  @@id([guildId, userId])
+}
+
+model CommandCooldown {
+  guildId   String
+  key       String
+  userId    String
+  until     DateTime
+
+  @@id([guildId, key, userId])
+}
+
+model BackupRecord {
+  id        String   @id @default(cuid())
+  guildId   String?
+  kind      String // guild-config, full-config
+  fileName  String
+  sizeBytes Int
+  checksum  String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}

@@ -1,0 +1,5 @@
+# Reverse Proxy mit automatischem HTTPS (Caddy). Domain anpassen.
+livery-lab.app {
+	encode gzip
+	reverse_proxy dashboard:3000
+}

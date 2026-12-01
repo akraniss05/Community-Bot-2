@@ -1,0 +1,13 @@
+node_modules
+dist
+.next
+.env
+.env.*
+!.env.example
+coverage
+*.log
+packages/database/src/generated
+backups/*.enc
+.turbo
+next-env.d.ts
+*.tsbuildinfo

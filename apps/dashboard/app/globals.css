@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "@fontsource-variable/unbounded";
+@import "@fontsource-variable/manrope";
+
+@theme {
+  --color-bg: #09090F;
+  --color-bg2: #11111B;
+  --color-card: #181824;
+  --color-line: #262636;
+  --color-purple: #8B5CF6;
+  --color-purple-dark: #6D28D9;
+  --color-pink: #EC4899;
+  --color-magenta: #D946EF;
+  --color-fg: #F8FAFC;
+  --color-muted: #94A3B8;
+  --color-ok: #22C55E;
+  --color-warn: #F59E0B;
+  --color-err: #EF4444;
+  --font-display: "Unbounded Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-panel: 18px;
+  --radius-ctl: 10px;
+}
+
+html { background: var(--color-bg); color: var(--color-fg); color-scheme: dark; }
+body { font-family: var(--font-sans); font-feature-settings: "ss01"; -webkit-font-smoothing: antialiased; }
+::selection { background: color-mix(in oklab, var(--color-pink) 45%, transparent); }
+
+:focus-visible { outline: 2px solid var(--color-pink); outline-offset: 2px; border-radius: 6px; }
+
+/* Signatur: diagonale Livery-Streifen – wie Folierung an einem Rennwagen */
+.livery {
+  background:
+    repeating-linear-gradient(115deg, transparent 0 34px, color-mix(in oklab, var(--color-pink) 70%, transparent) 34px 40px, transparent 40px 58px, color-mix(in oklab, var(--color-purple) 80%, transparent) 58px 82px, transparent 82px 140px);
+  mask-image: linear-gradient(90deg, transparent, #000 35%, #000 70%, transparent);
+}
+.livery-edge { background: linear-gradient(180deg, var(--color-purple), var(--color-pink)); }
+
+.panel { background: var(--color-card); border: 1px solid var(--color-line); border-radius: var(--radius-panel); }
+.glow { box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-purple) 35%, transparent), 0 18px 60px -30px color-mix(in oklab, var(--color-purple) 70%, transparent); }
+
+.skeleton { background: linear-gradient(90deg, #1b1b28 0%, #24243a 50%, #1b1b28 100%); background-size: 200% 100%; animation: sk 1.4s ease-in-out infinite; border-radius: 8px; }
+@keyframes sk { to { background-position: -200% 0; } }
+
+.reveal { animation: reveal .9s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .reveal { animation: none; }
+}
+
+input, select, textarea { font: inherit; }

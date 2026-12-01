@@ -1,0 +1,7 @@
+# Separate bot host. Use the same external PostgreSQL and Redis as the website.
+name: liverylab-bot
+services:
+  bot:
+    build: { context: ., dockerfile: docker/Dockerfile, target: bot }
+    env_file: .env
+    restart: unless-stopped

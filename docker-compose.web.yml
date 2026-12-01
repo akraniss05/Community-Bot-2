@@ -1,0 +1,29 @@
+# Website + API, without bot. External Postgres and Redis are required.
+name: liverylab-web
+services:
+  migrate:
+    build: { context: ., dockerfile: docker/Dockerfile, target: migrate }
+    env_file: .env
+    restart: "no"
+  api:
+    build: { context: ., dockerfile: docker/Dockerfile, target: api }
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    volumes: [backups:/app/apps/api/backups]
+    expose: ["4000"]
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: dashboard
+      args:
+        API_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?DISCORD_CLIENT_ID fehlt}
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-3000}:3000"]
+    expose: ["3000"]
+volumes:
+  backups:

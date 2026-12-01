@@ -1,0 +1,69 @@
+# LiveryLab Community Bot – vollständiger Stack
+# Start: cp .env.example .env  (ausfüllen)  &&  docker compose up -d --build
+name: liverylab
+
+x-app: &app
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-liverylab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_DB: ${POSTGRES_DB:-liverylab}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: docker/Dockerfile, target: migrate }
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *app
+    build: { context: ., dockerfile: docker/Dockerfile, target: api }
+    volumes: [backups:/app/apps/api/backups]
+    expose: ["4000"]
+
+  bot:
+    <<: *app
+    build: { context: ., dockerfile: docker/Dockerfile, target: bot }
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: dashboard
+      args:
+        API_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["${DASHBOARD_PORT:-3000}:3000"]
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:
