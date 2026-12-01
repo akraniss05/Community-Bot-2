@@ -90,6 +90,28 @@ jobs:
         with:
           name: liverylab-bot-host-source
           path: /tmp/liverylab-bot-host.tar.gz
+      - name: Smoke-test real DBase container with local Redis
+        run: |
+          docker build -f Dockerfile -t liverylab-dbase-smoke .
+          docker run -d --name ll-dbase-smoke --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10001:3000 \
+            -e PORT=3000 -e START_BOT=false \
+            -e DATABASE_URL="postgresql://liverylab:test@host.docker.internal:5432/liverylab_test" \
+            -e DISCORD_CLIENT_ID=100000000000000001 \
+            -e DISCORD_CLIENT_SECRET=test-only-secret \
+            -e DISCORD_BOT_TOKEN=test-only-token \
+            -e OWNER_DISCORD_IDS=100000000000000002 \
+            -e SESSION_SECRET=test-only-session-secret-not-for-production \
+            -e ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+            -e REDIS_URL=invalid-old-url \
+            liverylab-dbase-smoke
+          trap 'docker logs ll-dbase-smoke; docker rm -f ll-dbase-smoke' EXIT
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:10001/health; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 10 http://127.0.0.1:10001/api/public/status > /tmp/ll-dbase-status.json
+          node -e "const s=require('/tmp/ll-dbase-status.json'); if(!s.api||!s.database||s.bot.online) process.exit(1)"
+          docker exec ll-dbase-smoke redis-cli ping | grep -qx PONG
   docker:
     runs-on: ubuntu-latest
     needs: test

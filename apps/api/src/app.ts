@@ -111,6 +111,7 @@ export async function buildApp(deps: Deps) {
     return reply.status(500).send({ error: "internal", message: "Interner Fehler" });
   });
 
+  app.get("/", async () => ({ ok: true, service: "LiveryLab Community API" }));
   app.get("/health", async () => ({ ok: true }));
   app.get("/ready", async (_req, reply) => {
     try { await deps.db.$queryRaw`SELECT 1`; return { ok: true, redis: await deps.bus.ping() }; }

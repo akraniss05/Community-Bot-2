@@ -15,7 +15,7 @@ export interface Bus {
 export class RedisBus implements Bus {
   private r: Redis;
   constructor(url: string) {
-    this.r = new Redis(url, { maxRetriesPerRequest: 2, lazyConnect: false, enableOfflineQueue: true });
+    this.r = new Redis(url, { maxRetriesPerRequest: 2, connectTimeout: 10000, commandTimeout: 5000, lazyConnect: false, enableOfflineQueue: true });
     this.r.on("error", () => { /* ioredis verbindet automatisch neu */ });
   }
   async publishConfig(e: ConfigEvent) { await this.r.publish(CHANNEL_CONFIG, JSON.stringify(e)); }

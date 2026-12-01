@@ -88,10 +88,10 @@ export function startRedis(bot: Bot) {
     log.warn("Kein REDIS_URL: Konfiguration wird alle 60s neu geladen, Dashboard-Aktionen sind deaktiviert.");
     return null;
   }
-  const sub = new Redis(bot.env.REDIS_URL);
-  const pub = new Redis(bot.env.REDIS_URL);
-  for (const r of [sub, pub]) r.on("error", (e) => log.warn("Redis", e));
-  void sub.subscribe(CHANNEL_CONFIG, CHANNEL_ACTIONS);
+  const sub = new Redis(bot.env.REDIS_URL, { maxRetriesPerRequest: 2, connectTimeout: 10000 });
+  const pub = new Redis(bot.env.REDIS_URL, { maxRetriesPerRequest: 2, connectTimeout: 10000 });
+  for (const r of [sub, pub]) r.on("error", (e) => log.warn("Redis-Verbindungsfehler: " + (e.name || "Error")));
+  void sub.subscribe(CHANNEL_CONFIG, CHANNEL_ACTIONS).catch(() => log.warn("Redis-Abonnement fehlgeschlagen; Verbindung wird erneut versucht."));
   sub.on("message", (channel, raw) => {
     void (async () => {
       let e: ConfigEvent | ActionEvent;
@@ -112,6 +112,7 @@ export function startRedis(bot: Bot) {
   });
   // Status-Heartbeat für Dashboard/Statusseite
   bot.every(30_000, "status-heartbeat", async () => {
+    if (!bot.client.isReady()) return;
     const mem = process.memoryUsage();
     await pub.set(BOT_STATUS_KEY, JSON.stringify({
       updatedAt: Date.now(), ping: Math.round(bot.client.ws.ping), guilds: bot.client.guilds.cache.size, uptimeSec: Math.round((Date.now() - bot.startedAt) / 1000),

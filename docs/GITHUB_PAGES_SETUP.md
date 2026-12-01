@@ -38,3 +38,7 @@ OWNER_DISCORD_IDS automatically unlocks the operator. Other users remain pending
 
 ## 6. Verification
 Check GitHub Actions for the static export and CI. Then test the public pages, API status, Discord login, owner rights, a non-owner ticket request and server configuration on a test guild. Static build success does not prove that the private DBase deployment, Cloudflare tunnel or real Discord login works.
+
+
+## DBase deployment update
+The root Dockerfile now serves Fastify directly on PORT=3000, without a second Next.js server or Cloudflare Tunnel. The private Redis process is local by default (REDIS_MODE=local); old REDIS_URL values are ignored in this mode. This Redis is only used for ephemeral messages and bot status; PostgreSQL remains the durable database. Keep your existing PostgreSQL and Discord credentials. External Redis is optional via REDIS_MODE=external with a correct REDIS_URL. Configure the provider's existing HTTPS proxy to port 3000. Bot failure no longer takes the API down; logs include [DATABASE], [REDIS], [API] and [BOT] startup markers. Use a single DBase container, not multiple replicas. START_BOT defaults to true.
