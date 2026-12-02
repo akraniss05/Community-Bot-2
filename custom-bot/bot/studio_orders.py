@@ -75,7 +75,7 @@ class StudioOrders:
             await self.event_log('Bestellung · Übergabe abgeschlossen',{'ticket_id':t['id'],'actor_id':str(i.user.id),'status':'abgeschlossen'})
             try:await self.ticket_review_prompt(await self.channel(t['channel_id']),current)
             except Exception:log.exception('Bewertungsanfrage wird erneut versucht')
-            await self.order_notify(current,'Dein Auftrag ist vollständig abgeschlossen. Du kannst im Bestellticket freiwillig eine Bewertung abgeben.')
+            await self.order_notify(current,'Dein Auftrag ist vollständig abgeschlossen. Vielen Dank für deine Bestellung bei LiveryLab! Du kannst im Bestellticket freiwillig eine Bewertung abgeben.',final=True)
             await i.followup.send('✅ Zahlung und Übergabe bestätigt. Bewertung angefordert; das Ticket schließt automatisch.',ephemeral=True);return
         await i.followup.send('✅ Kostenloser Gewinn bestätigt; nach Übergabe abschließen.' if order.get('giveaway_id') else '✅ Zahlung gespeichert. Nach der Übergabe „Kauf abgeschlossen“ bestätigen – erst dann erhält der Kunde die Kundenrolle.',ephemeral=True)
     async def grant_customer_role(self,t):
