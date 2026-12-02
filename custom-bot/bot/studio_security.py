@@ -45,8 +45,14 @@ class StudioSecurity:
         d=self.config.get('security',{})
         return self.guild_id==GUILD and d.get('enabled') and d.get(key)
     async def studio_security_setup(self):
-        if self.guild_id!=GUILD or getattr(self,'_security_panel_ready',False):return
+        if self.guild_id!=GUILD:return
         r=await self.record(record_id(36),'panels');d=r['data']
+        if getattr(self,'_security_panel_ready',False) and str(getattr(self,'_security_panel_id',''))==str(d.get('message_id')):
+            try:
+                await (await self.channel(str(HONEYPOT))).fetch_message(int(d['message_id']))
+                return
+            except discord.NotFound:
+                self._security_panel_ready=False
         if str(d.get('channel_id'))!=str(HONEYPOT):raise ValueError('Honeypot-Kanal nicht eindeutig')
         c=await self.channel(str(HONEYPOT))
         if not isinstance(c,discord.TextChannel) or not c.permissions_for(c.guild.me).manage_messages:raise ValueError('Honeypot benötigt Nachrichten verwalten')
@@ -66,6 +72,7 @@ class StudioSecurity:
         if new!=d and not await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':new}):raise RuntimeError('Honeypot gleichzeitig geändert')
         self._security_panel_id=msg.id
         self._security_panel_ready=True
+        log.info('LiveryLab Honeypot aktiv: Panel %s',msg.id)
     async def honeypot_event(self,uid,kind,*,message_id=None,deleted=None):
         data={'user_id':str(uid),'channel_id':str(HONEYPOT),'trigger':kind}
         if message_id is not None:data.update(message_id=str(message_id),deleted=bool(deleted))
