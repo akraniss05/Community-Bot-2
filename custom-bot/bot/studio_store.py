@@ -241,35 +241,40 @@ class StudioStore:
         if member.bot or not (member.id in (self.guild().owner_id,self.owner_id) or set(str(r.id) for r in member.roles)&await self.customer_lookup_roles()):
             raise ValueError('Nur das zuständige Supportteam darf Kundenbestellungen einsehen.')
         channel=await self.channel(i.channel_id)
-        if not isinstance(channel,discord.TextChannel) or channel.topic!='LiveryLab | Interne Kundensuche' or channel.category_id!=1576520863522488401 or not channel.permissions_for(member).view_channel:
-            raise ValueError('Bitte die interne Kundensuche im Teambereich verwenden.')
+        if not isinstance(channel,discord.TextChannel) or channel.id!=1576520875551752204 or not channel.permissions_for(member).view_channel:
+            raise ValueError('Bitte die Kundensuche im Auftragskanal verwenden.')
 
     async def studio_customer_lookup_setup(self):
         if self.guild_id!=GUILD:return
         g=self.guild()
-        parent=await self.channel('1576520863522488401')
-        if not isinstance(parent,discord.CategoryChannel):raise ValueError('Teamkategorie fehlt')
+        c=await self.channel('1576520875551752204')
+        if not isinstance(c,discord.TextChannel) or c.permissions_for(g.default_role).view_channel:
+            raise ValueError('Auftragskanal muss privat sein')
         ids=await self.customer_lookup_roles()
         roles=[r for r in await g.fetch_roles() if str(r.id) in ids and not r.is_default()]
         if not roles:raise ValueError('Keine Supportrollen für Kundensuche vorhanden')
-        ow={g.default_role:discord.PermissionOverwrite(view_channel=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,embed_links=True)}
-        for role in roles:ow[role]=discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False)
-        candidates=[c for c in g.text_channels if c.category_id==parent.id and c.topic=='LiveryLab | Interne Kundensuche']
-        if len(candidates)>1:raise ValueError('Kundensuchkanal nicht eindeutig')
-        if candidates:
-            c=candidates[0]
-            if c.overwrites!=ow:await c.edit(overwrites=ow,reason='LiveryLab interne Kundensuche')
-        else:
-            c=await g.create_text_channel('kundensuche',category=parent,overwrites=ow,topic='LiveryLab | Interne Kundensuche',reason='LiveryLab Support')
-        if c.permissions_for(g.default_role).view_channel:raise ValueError('Kundensuchkanal nicht privat')
+        # Preserve existing channel permissions and grant only access to the authorized support roles.
+        for role in roles:
+            ow=c.overwrites_for(role)
+            if ow.view_channel is not True or ow.read_message_history is not True:
+                ow.view_channel=True;ow.read_message_history=True
+                await c.set_permissions(role,overwrite=ow,reason='LiveryLab Kundensuche')
         if getattr(self,'_customer_lookup_panel_channel',None)==c.id:return
-        e=discord.Embed(title='🔎 LiveryLab | Kundenübersicht',description='Suche nach der Kundennummer aus einer Bestellung. Du erhältst eine private Übersicht über die zugehörigen Bestellungen, Leistungen und den Bearbeitungsstatus.\n\nNur für das zuständige Supportteam. Ergebnisse werden nicht öffentlich im Chat gespeichert.',color=0x4936A8)
+        e=discord.Embed(title='🔎 LiveryLab | Kundenübersicht',description='Gib die Kundennummer aus dem Kunden-Support-Ticket ein. Du erhältst eine private Übersicht über die zugehörigen Bestellungen, Leistungen und den Bearbeitungsstatus.\n\nNur für das zuständige Supportteam. Ergebnisse werden nicht öffentlich im Chat gespeichert.',color=0x4936A8)
         v=discord.ui.View(timeout=None)
         v.add_item(discord.ui.Button(label='Kunden suchen',emoji='🔎',style=discord.ButtonStyle.primary,custom_id='ll10:customer_lookup:open'))
         async for msg in c.history(limit=50):
             if msg.author.id==self.user.id and any(getattr(x,'custom_id',None)=='ll10:customer_lookup:open' for row in msg.components for x in getattr(row,'children',[])):
                 await msg.edit(embed=e,view=v,allowed_mentions=discord.AllowedMentions.none());break
         else:await c.send(embed=e,view=v,allowed_mentions=discord.AllowedMentions.none())
+        # Retire only the old bot-owned lookup controls, not the channel or other messages.
+        for old in g.text_channels:
+            if old.id==c.id or old.category_id!=1576520863522488401 or old.topic!='LiveryLab | Interne Kundensuche':continue
+            try:
+                async for msg in old.history(limit=50):
+                    if msg.author.id==self.user.id and any(getattr(x,'custom_id',None)=='ll10:customer_lookup:open' for row in msg.components for x in getattr(row,'children',[])):
+                        await msg.edit(embed=discord.Embed(title='Kundensuche verschoben',description=f'Das neue Bestellpanel befindet sich in {c.mention}.',color=0x4936A8),view=None)
+            except discord.HTTPException:log.warning('Altes Kundensuchpanel konnte nicht deaktiviert werden')
         self._customer_lookup_panel_channel=c.id
 
     async def customer_lookup_form(self,i):
