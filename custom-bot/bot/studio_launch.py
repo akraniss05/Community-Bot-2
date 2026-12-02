@@ -136,11 +136,11 @@ class StudioLaunch:
         if not rows:raise ValueError('Ticket nicht gefunden')
         t=rows[0]
         if not completed_order(t):raise ValueError('Nur abgeschlossene Bestellungen aus dem Preis-Panel können bewertet werden')
-        if str(i.user.id)!=t['user_id'] or str(i.channel_id)!=t['channel_id'] or t['status'] not in ('open','claimed','closed'):raise ValueError('Nur der Kunde einer abgeschlossenen eigenen Bestellung darf bewerten')
+        if str(i.user.id)!=str(t['user_id']) or str(i.channel_id)!=str(t['channel_id']) or t['status'] not in ('open','claimed','closed'):raise ValueError('Nur der Kunde einer abgeschlossenen eigenen Bestellung darf bewerten')
         if (t.get('metadata') or {}).get('ticket_review') or (t.get('metadata') or {}).get('review_skipped'):raise ValueError('Bewertung bereits abgeschlossen oder übersprungen')
         lang='de'
         modal=discord.ui.Modal(title=tr(f'{stars}/5 · Öffentliche Bewertung',lang))
-        feedback=discord.ui.TextInput(label=tr('Öffentlicher Review (optional)',lang),placeholder=tr('Deine Erfahrung mit NovaLab. Wird anonym veröffentlicht.',lang),style=discord.TextStyle.paragraph,max_length=1000,required=False)
+        feedback=discord.ui.TextInput(label=tr('Öffentlicher Review (optional)',lang),placeholder=tr('Deine Erfahrung mit LiveryLab. Wird anonym veröffentlicht.',lang),style=discord.TextStyle.paragraph,max_length=1000,required=False)
         modal.add_item(feedback)
         async def submit(interaction):
             await interaction.response.defer(ephemeral=True)
@@ -148,7 +148,7 @@ class StudioLaunch:
                 try:
                     if interaction.user.id!=i.user.id or interaction.guild_id!=GUILD:raise ValueError('Falscher Benutzer oder Server')
                     current=(await self.db.get('tickets',f'id=eq.{tid}&limit=1'))[0]
-                    if not completed_order(current) or current['status'] not in ('open','claimed','closed') or current['user_id']!=str(interaction.user.id) or str(interaction.channel_id)!=current['channel_id']:raise ValueError('Ticket nicht mehr abgeschlossen')
+                    if not completed_order(current) or current['status'] not in ('open','claimed','closed') or str(current['user_id'])!=str(interaction.user.id) or str(interaction.channel_id)!=str(current['channel_id']):raise ValueError('Ticket nicht mehr abgeschlossen')
                     meta=dict(current.get('metadata') or {})
                     if meta.get('ticket_review') or meta.get('review_skipped'):raise ValueError('Bewertung bereits abgeschlossen oder übersprungen')
                     meta['ticket_review']={'stars':stars,'feedback':feedback.value.strip(),'consent':True,'public_feedback':True,'state':'pending'}
@@ -164,40 +164,63 @@ class StudioLaunch:
         await i.response.send_modal(modal)
     async def ticket_review_publish(self,tid=None):
         if self.guild_id!=GUILD:return
-        c=await self.channel(str(REVIEWS))
-        member=self.guild().get_role(1576442818262470857)
-        if not member or not isinstance(c,discord.TextChannel) or not c.permissions_for(member).view_channel:raise ValueError('Bewertungskanal nicht für Mitglieder verfügbar')
-        perms=c.permissions_for(c.guild.me)
-        if not perms.send_messages or not perms.embed_links:raise ValueError('Bot benötigt Nachrichten senden und Links einbetten im Bewertungskanal')
-        query='metadata->ticket_review->>state=eq.pending&status=in.(open,claimed,closed,archived)&limit=20'
+        query='metadata->ticket_review->>state=in.(pending,sending,needs_review)&status=in.(open,claimed,closed,archived)&order=id&limit=50'
         if tid is not None:query+=f'&id=eq.{int(tid)}'
         rows=await self.db.get('tickets',query)
+        if not rows:return
+        c=await self.channel(str(REVIEWS))
+        from studio_verify import MEMBER
+        member=self.guild().get_role(MEMBER)
+        if not member or not isinstance(c,discord.TextChannel) or not c.permissions_for(member).view_channel:raise ValueError('Bewertungskanal nicht für Mitglieder verfügbar')
+        perms=c.permissions_for(c.guild.me)
+        if not perms.send_messages or not perms.embed_links or not perms.read_message_history:raise ValueError('Bot benötigt Schreib-, Embed- und Leserechte im Bewertungskanal')
         for t in rows:
             async with self.locks.setdefault(f"ticket-action:{t['id']}",asyncio.Lock()):
-                current=(await self.db.get('tickets',f"id=eq.{t['id']}&limit=1"))[0]
-                meta=dict(current.get('metadata') or {});review=dict(meta.get('ticket_review') or {})
-                if not completed_order(current) or review.get('state')!='pending' or not review.get('consent') or current['status'] not in ('open','claimed','closed','archived'):continue
-                stars=int(review['stars'])
-                if stars not in range(1,6):continue
-                rid=rating_id(GUILD,t['id'])
-                service=meta['shop_order']['package']
-                # Publish only the newly and explicitly public review, not private ticket contents.
-                feedback=public_review_text(review)
-                review['state']='sending';meta['ticket_review']=review
-                changed=await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.pending",{'metadata':meta})
-                if not changed:continue
                 try:
-                    embed=discord.Embed(title='⭐ Neue Kundenbewertung',description='**'+'⭐'*stars+'**\n\n'+f'{stars}/5 Sterne · {service}\nAnonyme Bewertung nach abgeschlossenem Ticket.',color=9133302).set_footer(text='LiveryLab · Verifizierte Bestellung')
-                    if feedback:embed.add_field(name='💬 Review',value=discord.utils.escape_mentions(feedback)[:1024],inline=False)
-                    msg=await c.send(embed=embed,allowed_mentions=discord.AllowedMentions.none())
-                    review['message_id']=str(msg.id);review['state']='published'
-                    await self.event_log('Bewertung veröffentlicht',{'ticket_id':t['id'],'status':'published'})
+                    found=await self.db.get('tickets',f"id=eq.{t['id']}&limit=1")
+                    if not found:continue
+                    current=found[0];meta=dict(current.get('metadata') or {});review=dict(meta.get('ticket_review') or {})
+                    if not completed_order(current) or review.get('state') not in ('pending','sending','needs_review') or review.get('consent') is not True:continue
+                    stars=int(review['stars'])
+                    if stars not in range(1,6):continue
+                    rid=rating_id(GUILD,t['id']);service=str(meta['shop_order']['package'])
+                    feedback=public_review_text(review)
+                    # Stable, anonymous marker allows recovery after a successful Discord send.
+                    marker='LiveryLab · Verifizierte Bestellung · '+rid[:16]
+                    msg=None
+                    if review.get('message_id'):
+                        try:msg=await c.fetch_message(snowflake(review['message_id']))
+                        except discord.NotFound:pass
+                        if msg is not None and (msg.author.id!=self.user.id or not any(e.title=='⭐ Neue Kundenbewertung' for e in msg.embeds)):raise ValueError('Bewertungsnachricht konnte nicht eindeutig geprüft werden')
+                    if msg is None and review['state']!='pending':
+                        async for candidate in c.history(limit=200):
+                            if candidate.author.id==self.user.id and any(e.footer.text==marker for e in candidate.embeds):
+                                msg=candidate;break
+                        if msg is None:
+                            # Unknown outcome of an earlier send: never create duplicate public reviews.
+                            continue
+                    if msg is None:
+                        review['state']='sending';meta['ticket_review']=review
+                        if not await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.pending",{'metadata':meta}):continue
+                        embed=discord.Embed(title='⭐ Neue Kundenbewertung',description='**'+'⭐'*stars+'**\n\n'+f'{stars}/5 Sterne · {discord.utils.escape_mentions(service)}\nAnonyme Bewertung nach abgeschlossenem Ticket.',color=9133302).set_footer(text=marker)
+                        if feedback:embed.add_field(name='💬 Review',value=discord.utils.escape_mentions(feedback)[:1024],inline=False)
+                        try:msg=await c.send(embed=embed,allowed_mentions=discord.AllowedMentions.none())
+                        except (discord.Forbidden,discord.NotFound):
+                            # Definitive rejection: allow retry when permissions are repaired.
+                            review['state']='pending';meta['ticket_review']=review
+                            await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.sending",{'metadata':meta})
+                            raise
+                    review.update(message_id=str(msg.id),state='sending');meta['ticket_review']=review
+                    if not await self.db.patch('tickets',f"id=eq.{t['id']}",{'metadata':meta}):raise RuntimeError('Bewertungsnachricht nicht gespeichert')
+                    # Idempotent database write; recover even if the previous upsert failed.
                     await self.db.insert('public_reviews',{'id':rid,'service':service,'stars':stars,'feedback':feedback,'display_name':'Anonym'},True)
+                    review['state']='published';meta['ticket_review']=review
+                    if not await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.sending",{'metadata':meta}):raise RuntimeError('Bewertungsstatus nicht gespeichert')
+                    self._rating_stats_dirty=True
+                    await self.event_log('Bewertung veröffentlicht',{'ticket_id':t['id'],'stars':stars,'status':'published'})
                 except Exception:
-                    # Do not retry blindly after an ambiguous send; retained state allows manual recovery.
-                    review['state']='needs_review';log.exception('Ticketbewertung Veröffentlichung prüfen')
-                meta['ticket_review']=review
-                await self.db.patch('tickets',f"id=eq.{t['id']}",{'metadata':meta})
+                    log.exception('Bewertung %s Veröffentlichung ausstehend',t['id'])
+                    await self.event_log('Bot-Fehler · Bewertung',{'ticket_id':t['id'],'module':'ticket_review_publish','error_type':'ReviewDelivery'})
 
     async def studio_review_reset_cleanup(self):
         if self.guild_id!=GUILD:return
