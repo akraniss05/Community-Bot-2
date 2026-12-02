@@ -147,7 +147,12 @@ class StudioTickets:
                 for msg in matches[1:]:
                     if not msg.attachments:await msg.delete()
             else:await c.send(view=order_layout(t),allowed_mentions=discord.AllowedMentions.none())
-        elif matches:await matches[0].edit(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t))
+        elif matches:
+            if matches[0].flags.components_v2:
+                # A legacy V2 message cannot be converted back to an embed.
+                await matches[0].edit(view=discord.ui.LayoutView(timeout=None).add_item(discord.ui.TextDisplay('Diese Ticketsteuerung wurde ersetzt. Bitte die neue Nachricht verwenden.')))
+                await c.send(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t),allowed_mentions=discord.AllowedMentions.none())
+            else:await matches[0].edit(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t))
         else:await c.send(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t))
     async def studio_shop_card_migrate(self):
         if self.guild_id!=GUILD or getattr(self,'_shop_cards_v96',False):return
@@ -221,15 +226,30 @@ class StudioTickets:
         if member.id==self.owner_id or member.guild_permissions.administrator or any(r.id in ADMIN_IDS for r in member.roles) or (hasattr(self,'is_owner_member') and await self.is_owner_member(member)):return True
         rid=self.config.get('settings',{}).get('ticket_team_roles',{}).get('admin')
         return bool(rid and any(str(r.id)==rid for r in member.roles))
-    async def interaction_ticket(self,i,tid):
-        rows=await self.db.get('tickets',f'id=eq.{tid}&limit=1')
-        if not rows or rows[0]['channel_id']!=str(i.channel_id):raise ValueError('Dieses Ticket gehört nicht zu diesem Kanal')
-        return rows[0]
+    async def interaction_ticket(self,i,tid,*,repair_controls=False):
+        if i.guild_id!=self.guild_id or not i.channel_id:
+            raise ValueError('Falscher Ticketserver')
+        cid=str(i.channel_id)
+        rows=await self.db.get('tickets',f'id=eq.{int(tid)}&channel_id=eq.{cid}&limit=1')
+        if rows:return rows[0]
+        # Only recover a stale, non-confirmation control authored by this bot.
+        # Never route a handoff confirmation or payment token to a different ticket.
+        if repair_controls and i.message and i.message.author.id==self.user.id and i.message.channel.id==i.channel_id:
+            candidates=await self.db.get('tickets',f'channel_id=eq.{cid}&status=in.(open,claimed,closed)&limit=2')
+            if len(candidates)==1:
+                t=candidates[0]
+                log.warning('Veralteter Ticketbutton %s im Kanal %s; aktuelles Ticket %s',tid,cid,t['id'])
+                try:
+                    category=await self.record(t['category_id'],'ticket_categories')
+                    await self.refresh_ticket_card(await self.channel(cid),t,category)
+                except Exception:log.exception('Ticketkarte konnte nicht repariert werden')
+                raise ValueError('Ticketbuttons wurden aktualisiert. Bitte erneut auf den aktuellen Button klicken.')
+        raise ValueError('Kein passendes Ticket in diesem Kanal gefunden. Bitte die aktuelle Ticketnachricht verwenden.')
     async def ticket_special(self,i,action,target):
         tid_s,_,token=target.partition(':');tid=int(tid_s)
         await i.response.defer(ephemeral=True)
         async with self.locks.setdefault(f'ticket-action:{tid}',asyncio.Lock()):
-            t=await self.interaction_ticket(i,tid)
+            t=await self.interaction_ticket(i,tid,repair_controls=action=='handoff' and not token)
             category=await self.record(t['category_id'],'ticket_categories')
             staff=await self.ticket_staff(i.user,category)
             admin=await self.ticket_admin(i.user)
