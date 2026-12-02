@@ -13,7 +13,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(len(bar(75)),8)
         t=self.ticket(progress=100,payment_requested_at='now')
         self.assertEqual(stage(t),'Zahlung ausstehend')
-        self.assertEqual(order_card(t).title,'📦 NovaLab Studios – Bestellung')
+        self.assertEqual(order_card(t).title,'📦 LiveryLab Studios – Bestellung')
     def test_gift_card_only(self):
         self.assertEqual(store_config({'store_v1':{'methods':['PayPal','Stripe']}})['methods'],['Gift Card'])
         self.assertEqual(gift_card_method('giftcard'),'Gift Card')
