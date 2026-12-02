@@ -341,7 +341,7 @@ class StudioTickets:
                     log.exception('Bewertungsanfrage wird erneut versucht')
                     await i.followup.send('✅ Kauf gespeichert. Bewertungsanfrage konnte noch nicht gesendet werden; der Bot versucht es erneut.',ephemeral=True)
                 else:await i.followup.send('✅ Kauf abgeschlossen. Bewertungsanfrage im Ticket gesendet.',ephemeral=True)
-                await self.order_notify(t,'Dein Auftrag wurde übergeben und abgeschlossen. Vielen Dank!')
+                await self.order_notify(t,'Dein Auftrag wurde übergeben und abgeschlossen. Vielen Dank für deine Bestellung bei LiveryLab! Deine freiwillige Bewertung kannst du im Bestellticket abgeben.',final=True)
                 await self.refresh_ticket_card(c,t,category);return
             if is_shop_ticket(t) and action.startswith('handoff'):raise ValueError('Bestellungen werden über Entwicklerzuweisung verwaltet')
             if action=='handoff':
