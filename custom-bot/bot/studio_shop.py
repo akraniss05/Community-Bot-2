@@ -1,4 +1,4 @@
-"""NovaLab shop: persistent entry buttons, private product detail and order routing."""
+"""LiveryLab shop: persistent entry buttons, private product detail and order routing."""
 import logging
 import discord
 from studio_i18n import tr,localize_embed,localize_view
@@ -142,4 +142,4 @@ class StudioShop:
             if not await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':patch}):raise RuntimeError('Info-Panel gleichzeitig geändert')
         r=await self.record(SETTINGS)
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{r['version']}",{'data':{**r['data'],'studio_shop_v3':False,'studio_shop_status':'ready'}}):raise RuntimeError('Einstellungen gleichzeitig geändert')
-        log.info('NovaLab Shop published; redundant info panels removed')
+        log.info('LiveryLab Shop published; redundant info panels removed')
