@@ -66,6 +66,17 @@ class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(buttons['money'].disabled)
         self.assertLessEqual(order_layout(t).total_children_count,40)
 
+    async def test_intermediate_order_dm_suppressed(self):
+        from studio_store import StudioStore
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        obj=SimpleNamespace(fetch_user=AsyncMock(),db=SimpleNamespace(get=AsyncMock()))
+        t={'id':42,'user_id':'1','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
+        await StudioStore.order_notify(obj,t,'Zwischenstand')
+        await StudioStore.order_notify(obj,t,'Nicht abgeschlossen',final=True)
+        obj.fetch_user.assert_not_called()
+        obj.db.get.assert_not_called()
+
     async def test_v94_layout(self):
         from studio_store import order_layout
         t={'id':42,'user_id':'1','status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
