@@ -1,4 +1,4 @@
-"""NovaLab role ladder. Reuse IDs, protect ownership, no automatic staff promotions."""
+"""LiveryLab role ladder. Reuse IDs, protect ownership, no automatic staff promotions."""
 import logging, asyncio
 import discord
 from studio_launch import GUILD, SETTINGS, record_id
@@ -16,12 +16,12 @@ SUPPORT=1576442814101721168
 MOD=1576442813166649364
 DEV=1576442811937591327
 BOT_BADGE=1576442816303730758
-SYSTEM_NAME='System of Nova Lab'
+SYSTEM_NAME='System of LiveryLab'
 SYSTEM_COLOR=0x35115C
 ROLE_STYLE={
-CREATOR:('Creator of NovaLab Studios',0xD7263D),
+CREATOR:('Creator of LiveryLab Studios',0xD7263D),
 ADMIN:('Administration',0x3747A6),
-ADMIN_TEAM:('NovaLab Administration',0x4543A3),
+ADMIN_TEAM:('LiveryLab Administration',0x4543A3),
 DEV:('Developer',0x4168B5),
 MOD:('Moderator',0x5665B0),
 SUPPORT:('Supporter',0x7261BE),
@@ -29,8 +29,8 @@ CUSTOMER:('Kunde',0x2A9D8F),
 BOT_BADGE:('Bots',0x65748B),
 1576442816777687176:('Updates',0x6366B5),
 MEMBER:('Mitglied',0x8795AD),
-TICKET_TEAM:('NovaLab Team Ticket',0x7763C8),
-DEV_TEAM:('NovaLab Team Development',0x4266B6),
+TICKET_TEAM:('LiveryLab Team Ticket',0x7763C8),
+DEV_TEAM:('LiveryLab Team Development',0x4266B6),
 1576558904429641880:('News',0x5368B6),
 1576558905402589337:('Giveaway',0x9B7AD1),
 1576558906883317772:('Events',0x8667C4),
@@ -54,7 +54,7 @@ def privileged_role(rid,config):
     return str(rid) in known
 def rank_permissions(name):
     p=discord.Permissions.none()
-    if name in ('Creator of NovaLab Studios','Administration'):p.administrator=True
+    if name in ('Creator of LiveryLab Studios','Administration'):p.administrator=True
     if name in ('Junior Mod','Moderator'):
         p.manage_messages=True;p.moderate_members=True
     if name=='Moderator':
@@ -70,8 +70,25 @@ async def scoped_access(c,role,send=True,move=False):
     if isinstance(c,discord.VoiceChannel):
         ow.connect=True;ow.speak=True
         if move:ow.move_members=True
-    if ow.pair()!=before:await c.set_permissions(role,overwrite=ow,reason='NovaLab Rollenmatrix')
+    if ow.pair()!=before:await c.set_permissions(role,overwrite=ow,reason='LiveryLab Rollenmatrix')
 class StudioRoles:
+    async def studio_branding_sync(self):
+        if self.guild_id!=GUILD or getattr(self,'_branding_roles_ready',False):return
+        settings=(await self.record(SETTINGS))['data']
+        g=self.guild();roles={r.id:r for r in await g.fetch_roles()}
+        targets={rid:name for rid,(name,color) in ROLE_STYLE.items() if 'LiveryLab' in name}
+        system=settings.get('studio_system_role_id')
+        if system:targets[int(system)]=SYSTEM_NAME
+        failed=False
+        for rid,name in targets.items():
+            role=roles.get(rid)
+            if role is None or role.name==name:continue
+            if 'novalab' not in role.name.replace(' ','').casefold():continue
+            try:await role.edit(name=name,reason='LiveryLab Rebranding – nur Name')
+            except discord.HTTPException:
+                failed=True;log.warning('Rollenname nicht änderbar: %s',rid)
+        self._branding_roles_ready=not failed
+        self.team_dirty()
     async def studio_roles_setup(self):
         if self.guild_id!=GUILD:return
         settings=await self.record(SETTINGS)
@@ -98,7 +115,7 @@ class StudioRoles:
             if len(matches)>1 or (stored and matches and stored.id!=matches[0].id):raise ValueError(f'Rolle {name} nicht eindeutig')
             role=stored or (matches[0] if matches else None)
             if role is None:
-                role=await g.create_role(name=name,permissions=discord.Permissions.none(),colour=discord.Colour(color),hoist=True,mentionable=False,reason='NovaLab Rangstufen')
+                role=await g.create_role(name=name,permissions=discord.Permissions.none(),colour=discord.Colour(color),hoist=True,mentionable=False,reason='LiveryLab Rangstufen')
                 roles[role.id]=role
             if role.managed or role>=me.top_role:raise ValueError(f'Rang {name} ist nicht bearbeitbar')
             rank_ids[name]=role.id
@@ -108,7 +125,7 @@ class StudioRoles:
         if managed:
             try:
                 if managed.name!=SYSTEM_NAME or managed.colour.value!=SYSTEM_COLOR or not managed.hoist:
-                    managed=await managed.edit(name=SYSTEM_NAME,colour=discord.Colour(SYSTEM_COLOR),hoist=True,reason='NovaLab Systemdarstellung')
+                    managed=await managed.edit(name=SYSTEM_NAME,colour=discord.Colour(SYSTEM_COLOR),hoist=True,reason='LiveryLab Systemdarstellung')
                 system=managed;roles[system.id]=system
             except discord.HTTPException:
                 log.info('Verwaltete Bot-Rolle nicht selbst änderbar; verwende Anzeigenrolle')
@@ -119,13 +136,13 @@ class StudioRoles:
             if len(matches)>1:raise ValueError('System-Anzeigenrolle nicht eindeutig')
             system=(candidate if candidate and not candidate.managed else None) or (matches[0] if matches else None)
             if system is None:
-                system=await g.create_role(name=SYSTEM_NAME,permissions=discord.Permissions.none(),colour=discord.Colour(SYSTEM_COLOR),hoist=True,mentionable=False,reason='NovaLab System-Anzeigenrolle')
+                system=await g.create_role(name=SYSTEM_NAME,permissions=discord.Permissions.none(),colour=discord.Colour(SYSTEM_COLOR),hoist=True,mentionable=False,reason='LiveryLab System-Anzeigenrolle')
             if system.managed or system>=me.top_role:raise ValueError('System-Anzeigenrolle nicht bearbeitbar')
             # Do not silently use a pre-existing role shared with people.
             async for member in g.fetch_members(limit=None):
                 if system.id in {r.id for r in member.roles} and member.id!=me.id:raise ValueError('System-Anzeigenrolle gehört nicht ausschließlich dem Bot')
-            system=await system.edit(name=SYSTEM_NAME,colour=discord.Colour(SYSTEM_COLOR),permissions=discord.Permissions.none(),hoist=True,mentionable=False,reason='NovaLab Systemdarstellung')
-            if system not in me.roles:await me.add_roles(system,reason='NovaLab Systemdarstellung')
+            system=await system.edit(name=SYSTEM_NAME,colour=discord.Colour(SYSTEM_COLOR),permissions=discord.Permissions.none(),hoist=True,mentionable=False,reason='LiveryLab Systemdarstellung')
+            if system not in me.roles:await me.add_roles(system,reason='LiveryLab Systemdarstellung')
             roles[system.id]=system
         settings=await self.record(SETTINGS);d=settings['data']
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{settings['version']}",{'data':{**d,'studio_rank_ids':{name:str(rid) for name,rid in rank_ids.items()},'studio_system_role_id':str(system.id)}}):raise RuntimeError('Rangkonfiguration gleichzeitig geändert')
@@ -142,7 +159,7 @@ class StudioRoles:
         if old:
             if old.managed or old>=me.top_role:skipped.append('Co-Founder: bitte alte Rolle manuell entfernen')
             else:
-                await old.delete(reason='NovaLab: Co-Founder-Rolle auf ausdrücklichen Wunsch entfernt')
+                await old.delete(reason='LiveryLab: Co-Founder-Rolle auf ausdrücklichen Wunsch entfernt')
                 roles.pop(old.id,None)
         styles={**ROLE_STYLE,**{rank_ids[name]:(name,color) for name,color in NEW_RANKS.items()}}
         for rid,(name,color) in styles.items():
@@ -163,12 +180,12 @@ class StudioRoles:
             if role.permissions!=perms:kw['permissions']=perms
             if role.mentionable and rid not in (TICKET_TEAM,DEV_TEAM):kw['mentionable']=False
             try:
-                if kw:roles[rid]=await role.edit(**kw,reason='NovaLab Rollenmatrix und Design')
+                if kw:roles[rid]=await role.edit(**kw,reason='LiveryLab Rollenmatrix und Design')
             except discord.HTTPException:
                 skipped.append(name+': Discord verweigert Änderung')
         if creator_safe and CREATOR in roles and roles[CREATOR]<me.top_role and roles[CREATOR].permissions.administrator:
             owner=await g.fetch_member(g.owner_id)
-            if roles[CREATOR] not in owner.roles:await owner.add_roles(roles[CREATOR],reason='NovaLab Creator – ausschließlich Serverinhaber')
+            if roles[CREATOR] not in owner.roles:await owner.add_roles(roles[CREATOR],reason='LiveryLab Creator – ausschließlich Serverinhaber')
         # The cosmetic system role and all editable rank roles are ordered in their existing slots,
         # without moving integration roles or roles the bot cannot manage.
         roles={r.id:r for r in await g.fetch_roles()}
@@ -179,7 +196,7 @@ class StudioRoles:
         if len(set(slots))==len(slots):
             positions={role:pos for role,pos in zip(editable,slots) if role.position!=pos}
             if positions:
-                try:await g.edit_role_positions(positions=positions,reason='NovaLab Ranghierarchie')
+                try:await g.edit_role_positions(positions=positions,reason='LiveryLab Ranghierarchie')
                 except discord.HTTPException:skipped.append('Rangreihenfolge: Discord verweigert Änderung')
         else:skipped.append('Rangreihenfolge: uneindeutige Rollenpositionen')
         roles={r.id:r for r in await g.fetch_roles()}
@@ -209,7 +226,7 @@ class StudioRoles:
                     ow=ch.overwrites_for(roles[rid]);before=ow.pair()
                     ow.view_channel=True;ow.connect=True;ow.speak=True
                     if rid in move_ranks or rid in ADMIN_IDS:ow.move_members=True
-                    if before!=ow.pair():await ch.set_permissions(roles[rid],overwrite=ow,reason='NovaLab Support-Voice')
+                    if before!=ow.pair():await ch.set_permissions(roles[rid],overwrite=ow,reason='LiveryLab Support-Voice')
         for n,key in CATEGORY_TEAMS.items():
             record=await self.record(record_id(n),'ticket_categories');d=record['data']
             team_ids={'ticket':support_ranks,'development':development_ranks,'admin':set()}[key]
@@ -231,11 +248,11 @@ class StudioRoles:
                 role=roles.get(rid)
                 if role and ch.overwrites_for(role).view_channel is True:
                     ow=ch.overwrites_for(role);ow.view_channel=None
-                    await ch.set_permissions(role,overwrite=ow,reason='NovaLab: Badge ohne Sonderzugriff')
+                    await ch.set_permissions(role,overwrite=ow,reason='LiveryLab: Badge ohne Sonderzugriff')
         settings=await self.record(SETTINGS);d=settings['data']
         actual=[r.name for r in sorted(roles.values(),reverse=True) if r.id in hierarchy]
         new={**d,'self_role_ids':[str(rid) for rid in NOTIFY if rid in roles],'studio_roles_v3':'partial' if skipped else 'ready','studio_roles_skipped':skipped,'studio_role_hierarchy':actual}
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{settings['version']}",{'data':new}):raise RuntimeError('Einstellungen gleichzeitig geändert')
         await self.refresh()
         self._role_partial_checked=True
-        log.info('NovaLab Rangrollen aktualisiert; Einschränkungen: %s',skipped)
+        log.info('LiveryLab Rangrollen aktualisiert; Einschränkungen: %s',skipped)
