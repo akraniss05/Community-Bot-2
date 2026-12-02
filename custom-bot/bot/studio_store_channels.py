@@ -35,7 +35,7 @@ class StudioStoreChannels:
             if not c:
                 ow={g.default_role:discord.PermissionOverwrite(view_channel=False,send_messages=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)}
                 if public:ow[member]=discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False,add_reactions=False,create_public_threads=False,create_private_threads=False,send_messages_in_threads=False)
-                c=await g.create_text_channel(name,category=parent,overwrites=ow,topic='NovaLab Studios • '+('Giveaways' if public else 'Privates Zahlungsprotokoll'),reason='NovaLab Store')
+                c=await g.create_text_channel(name,category=parent,overwrites=ow,topic='LiveryLab Studios • '+('Giveaways' if public else 'Privates Zahlungsprotokoll'),reason='LiveryLab Store')
             if c.permissions_for(g.default_role).view_channel or c.permissions_for(member).view_channel!=public or (public and c.permissions_for(member).send_messages):raise ValueError('Kanalrechte stimmen nicht: '+key)
             if not public:await private_channel(c,g)
             saved[key]=str(c.id)
@@ -77,9 +77,9 @@ class StudioStoreChannels:
                 try:
                     t=(await self.db.get('tickets',f"id=eq.{row['id']}&limit=1"))[0];o=info(t)
                     if not paid_order(t) or o.get('payment_log_id'):continue
-                    marker='NovaLab • Zahlung '+order_number(t)
+                    marker='LiveryLab • Zahlung '+order_number(t)
                     async for msg in c.history(limit=100):
-                        if msg.author.id==self.user.id and any(e.footer.text==marker for e in msg.embeds):break
+                        if msg.author.id==self.user.id and any(e.footer.text in (marker,marker.replace('LiveryLab','NovaLab').replace('LIVERYLAB','NOVALAB')) for e in msg.embeds):break
                     else:
                         if o.get('payment_log_state')=='sending':raise RuntimeError('Versandstatus unklar, manuell prüfen')
                         o={**o,'payment_log_state':'sending'}
@@ -94,7 +94,7 @@ class StudioStoreChannels:
         if url and (not url.startswith('https://') or len(url)>512):raise ValueError('Nur HTTPS-Links bis 512 Zeichen')
         c=await self.channel('1576520846061740055')
         if not c.permissions_for(self.guild().get_role(MEMBER)).view_channel:raise ValueError('Portfolio nicht sichtbar')
-        embed=discord.Embed(title='🎨 '+title,description=description,color=0x4936A8);embed.set_footer(text='NovaLab Studios • Portfolio')
+        embed=discord.Embed(title='🎨 '+title,description=description,color=0x4936A8);embed.set_footer(text='LiveryLab Studios • Portfolio')
         view=discord.ui.View(timeout=180);confirm=discord.ui.Button(label='Referenz veröffentlichen',style=discord.ButtonStyle.success)
         async def submit(j):
             try:
