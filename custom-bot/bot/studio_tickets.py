@@ -135,6 +135,9 @@ class StudioTickets:
         from studio_store import order_layout
         ids={f"nova:ticket_claim:{t['id']}",f"nova:order_manage:{t['id']}",f"nova:order_info:{t['id']}:progress",f"nova:order_work:{t['id']}:open"}
         ids.update(x.replace('nova:','ll10:',1) for x in list(ids))
+        for prefix in ('nova','ll10'):
+            ids.update(f"{prefix}:order_dev:{t['id']}:{action}" for action in ('ready','request','money','deliver','close'))
+            ids.add(f"{prefix}:order_work:{t['id']}:offer")
         def recognized(items):
             return any(getattr(x,'custom_id',None) in ids or recognized(getattr(x,'children',[])) for x in items)
         matches=[]
@@ -223,7 +226,7 @@ class StudioTickets:
     async def studio_ticket_v10_sync(self):
         if self.guild_id!=GUILD:return
         # Refresh existing support control cards once per process; preserve ticket content.
-        if not getattr(self,'_ticket_v101_ready',False):
+        if not getattr(self,'_ticket_v102_ready',False):
             rows=await self.fetch_all('tickets','status=in.(open,claimed)&channel_id=not.is.null&order=id')
             failed=False
             for row in rows:
