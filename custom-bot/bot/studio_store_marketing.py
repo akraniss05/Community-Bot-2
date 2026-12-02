@@ -25,7 +25,7 @@ class StudioStoreMarketing:
         await self.db.insert('records',{'id':record_key(COUPON,code),'kind':'modules','name':'Persönlicher Rabattcode','data':data})
         await self.event_log('Gutschein erstellt',{'actor_id':str(i.user.id),'user_id':str(kunde.id)})
         delivered=True
-        try:await kunde.send(f'🎁 Dein persönlicher NovaLab-Rabatt: **{percent} %**. Code: `{code}` · gültig bis {data["expires_at"][:10]}. In einem offenen Bestellticket mit /coupon use einlösen. Nicht mit anderen Rabatten kombinierbar.')
+        try:await kunde.send(f'🎁 Dein persönlicher LiveryLab-Rabatt: **{percent} %**. Code: `{code}` · gültig bis {data["expires_at"][:10]}. In einem offenen Bestellticket mit /coupon use einlösen. Nicht mit anderen Rabatten kombinierbar.')
         except discord.HTTPException:delivered=False
         await i.followup.send(f'Code: `{code}` · {percent} % · '+('DM gesendet' if delivered else 'DM nicht zustellbar; bitte privat weitergeben'),ephemeral=True)
     async def coupon_use(self,i,code):
