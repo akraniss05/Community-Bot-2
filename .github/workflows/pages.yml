@@ -26,6 +26,17 @@ jobs:
           API_ORIGIN: ${{ vars.API_ORIGIN || 'https://public-api.livery-lab.app' }}
           NEXT_PUBLIC_DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
         run: bash scripts/build-pages.sh
+      - name: Build optional custom bot panel
+        if: ${{ vars.HAUPTPANEL_SUPABASE_URL != '' && vars.HAUPTPANEL_SUPABASE_PUBLISHABLE_KEY != '' }}
+        working-directory: custom-bot
+        env:
+          VITE_SUPABASE_URL: ${{ vars.HAUPTPANEL_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.HAUPTPANEL_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          npm ci
+          node scripts/build-panel.mjs
+          mkdir -p ../apps/dashboard/out/hauptpanel
+          cp -a dist/. ../apps/dashboard/out/hauptpanel/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/dashboard/out
