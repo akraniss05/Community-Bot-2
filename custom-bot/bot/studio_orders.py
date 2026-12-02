@@ -94,7 +94,7 @@ class StudioOrders:
         try:member=await g.fetch_member(int(t['user_id']))
         except discord.NotFound:return
         if member.bot:raise ValueError('Bots erhalten keine Kundenrolle')
-        if role not in member.roles:await member.add_roles(role,reason=f'NovaLab: Zahlung Ticket {t["id"]} bestätigt')
+        if role not in member.roles:await member.add_roles(role,reason=f'LiveryLab: Zahlung Ticket {t["id"]} bestätigt')
         o['customer_role_state']='granted';meta['shop_order']=o
         if not await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->shop_order->>customer_role_state=eq.pending",{'metadata':meta}):raise RuntimeError('Kundenrolle vergeben; Status gleichzeitig geändert')
         await self.event_log('Bestellung · Kundenrolle vergeben',{'ticket_id':t['id'],'user_id':str(t['user_id'])})
@@ -114,10 +114,10 @@ class StudioOrders:
         meta=dict(t['metadata']);o=dict(meta['shop_order'])
         if o.get('order_summary_id'):return
         c=await self.private_orders_channel();summary=order_summary(t)
-        marker=f'NOVALAB STUDIOS • Auftrag #{t["id"]}'
+        marker=f'LIVERYLAB STUDIOS • Auftrag #{t["id"]}'
         # Recover an earlier send before publishing another copy.
         async for msg in c.history(limit=200):
-            if msg.author.id==self.user.id and any(e.footer.text==marker for e in msg.embeds):
+            if msg.author.id==self.user.id and any(e.footer.text in (marker,marker.replace('LiveryLab','NovaLab').replace('LIVERYLAB','NOVALAB')) for e in msg.embeds):
                 o['order_summary_id']=str(msg.id);break
         else:
             if o.get('order_summary_state')=='sending':raise RuntimeError('Vorheriger Versand unklar; Auftrag manuell prüfen')
@@ -174,7 +174,7 @@ class StudioOrders:
                     feedback=str(review.get('feedback') or '')[:1000] if stars and review.get('consent') and review.get('public_feedback') else ''
                     signature=hashlib.sha256(repr((stars,feedback)).encode()).hexdigest()
                     if o.get('shop_summary_id') and o.get('shop_summary_review')==signature:continue
-                    marker='NovaLab Shop • '+order_number(t)
+                    marker='LiveryLab Shop • '+order_number(t)
                     embed=discord.Embed(title='📦 Bestellung abgeschlossen',description=f"**{order_number(t)}** · {o['shop_week']} · #{o['shop_number']:03d}",color=0x8B5CF6)
                     embed.add_field(name='Kundennummer',value=customer_label(o,t['user_id']),inline=True)
                     embed.add_field(name='Discord-Username',value=discord.utils.escape_mentions(o.get('customer_username') or 'Nicht gespeichert')+f"\n<@{t['user_id']}> · {t['user_id']}",inline=False)
@@ -192,9 +192,9 @@ class StudioOrders:
                         except discord.NotFound:pass
                     if msg is None:
                         async for candidate in c.history(limit=200):
-                            if candidate.author.id==self.user.id and any(e.footer.text==marker for e in candidate.embeds):msg=candidate;break
+                            if candidate.author.id==self.user.id and any(e.footer.text in (marker,marker.replace('LiveryLab','NovaLab').replace('LIVERYLAB','NOVALAB')) for e in candidate.embeds):msg=candidate;break
                     if msg:
-                        if msg.author.id!=self.user.id or not any(e.footer.text==marker for e in msg.embeds):raise ValueError('Fremder Shop-Bericht')
+                        if msg.author.id!=self.user.id or not any(e.footer.text in (marker,marker.replace('LiveryLab','NovaLab').replace('LIVERYLAB','NOVALAB')) for e in msg.embeds):raise ValueError('Fremder Shop-Bericht')
                         await msg.edit(embed=embed,allowed_mentions=discord.AllowedMentions.none())
                     else:
                         if o.get('shop_summary_state')=='sending':raise RuntimeError('Versandstatus unklar; keine doppelte Meldung')
