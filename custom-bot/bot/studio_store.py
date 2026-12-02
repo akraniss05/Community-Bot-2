@@ -220,7 +220,7 @@ class StudioStore:
         problem=str(problem).strip()
         if not 5<=len(problem)<=1500:raise ValueError('Bitte beschreibe dein Anliegen mit 5–1500 Zeichen.')
         rows=await self.db.get('tickets',f'id=eq.{tid}&user_id=eq.{int(i.user.id)}&limit=1')
-        if not rows or not is_shop_ticket(rows[0]) or deleted(rows[0]) or not (rows[0]['status'] in ('open','claimed') or completed_order(rows[0])):
+        if not rows or str(rows[0]['user_id'])!=str(i.user.id) or not is_shop_ticket(rows[0]) or deleted(rows[0]) or not (rows[0]['status'] in ('open','claimed') or completed_order(rows[0])):
             raise ValueError('Keine passende eigene Bestellung gefunden. Prüfe deine Bestellnummer mit /myorders.')
         t=rows[0]
         if not t.get('channel_id'):raise ValueError('Keine passende eigene Bestellung gefunden.')
