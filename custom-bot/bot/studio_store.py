@@ -178,8 +178,12 @@ class StudioStore:
         meta={**t['metadata'],'shop_order':o}
         if not await self.db.patch('tickets',f"id=eq.{t['id']}&status=eq.{t['status']}",{'metadata':meta}):raise ValueError('Bestellung gleichzeitig geändert')
         current={**t,'metadata':meta}
-        try:await self.refresh_ticket_card(await self.channel(t['channel_id']),current,await self.record(t['category_id'],'ticket_categories'))
-        except Exception:log.exception('Bestellkarte noch nicht aktualisiert')
+        try:
+            channel=await self.channel(t['channel_id'])
+            category=await self.record(t['category_id'],'ticket_categories')
+            await self.route_active_shop_ticket(current,channel,category)
+            await self.refresh_ticket_card(channel,current,category)
+        except Exception:log.exception('Bestellkarte oder Ticketrouting noch nicht aktualisiert')
         return current
     async def order_progress(self,i,value,note,phase=None):
         if phase!='ready' or value!=100:raise ValueError('Nur Fertigstellung markieren; Fortschritt wurde entfernt')
@@ -227,10 +231,25 @@ class StudioStore:
         await self.event_log('Bestellung · Entwickler zugewiesen',{'ticket_id':t['id'],'actor_id':str(i.user.id),'developer_id':str(developer.id)})
         await self.order_notify(current,'Ein Entwickler wurde deinem Auftrag zugewiesen.')
         await i.followup.send(f"✅ Entwickler: <@{developer.id}> · {queue_label(current)}",ephemeral=True,allowed_mentions=discord.AllowedMentions.none())
+    async def route_active_shop_ticket(self,t,channel,category):
+        if self.guild_id!=GUILD or not is_shop_ticket(t) or t['status'] not in ('open','claimed'):return
+        dest=category['data'].get('claimed_category_id' if info(t).get('developer_id') else 'category_id')
+        if not dest or str(channel.category_id)==str(dest):return
+        parent=await self.channel(dest)
+        if not isinstance(parent,discord.CategoryChannel) or not isinstance(channel,discord.TextChannel):
+            raise ValueError('Ticket-Ziel oder Ticketkanal ungültig')
+        await channel.edit(category=parent,sync_permissions=False,reason='LiveryLab Bestellrouting')
+
     async def studio_developer_queue_sync(self):
         if self.guild_id!=GUILD:return
         rows=await self.store_orders(True);positions=queue_positions(rows)
         for row in rows:
+            async with self.locks.setdefault(f"ticket-action:{row['id']}",asyncio.Lock()):
+                try:
+                    current=(await self.db.get('tickets',f"id=eq.{row['id']}&limit=1"))[0]
+                    if current['status'] in ('open','claimed') and current.get('channel_id'):
+                        await self.route_active_shop_ticket(current,await self.channel(current['channel_id']),await self.record(current['category_id'],'ticket_categories'))
+                except Exception:log.exception('Bestellrouting fehlgeschlagen: %s',row['id'])
             expected=positions.get(row['id'])
             if info(row).get('developer_queue_position')==expected:continue
             async with self.locks.setdefault(f"ticket-action:{row['id']}",asyncio.Lock()):
