@@ -228,6 +228,84 @@ class StudioStore:
             raise ValueError('Keine passende eigene Kundenbestellung gefunden. Prüfe die Kundennummer auf deiner Bestellkarte.')
         return matches,problem
 
+    async def customer_lookup_roles(self):
+        # Only the existing customer-support team may use the lookup.
+        category=await self.record(record_id(71),'ticket_categories')
+        allowed={'1576442811249856646','1576543404811231343','1576543397647224872','1576442814101721168','1576578906281087206','1576578900820103278'}
+        return allowed & set(map(str,category['data'].get('support_roles',[])))
+
+    async def customer_lookup_access(self,i):
+        if self.guild_id!=GUILD or i.guild_id!=GUILD or i.user.bot:
+            raise ValueError('Keine Berechtigung')
+        member=await self.guild().fetch_member(i.user.id)
+        if member.bot or not (member.id in (self.guild().owner_id,self.owner_id) or set(str(r.id) for r in member.roles)&await self.customer_lookup_roles()):
+            raise ValueError('Nur das zuständige Supportteam darf Kundenbestellungen einsehen.')
+        channel=await self.channel(i.channel_id)
+        if not isinstance(channel,discord.TextChannel) or channel.topic!='LiveryLab | Interne Kundensuche' or channel.category_id!=1576520863522488401 or not channel.permissions_for(member).view_channel:
+            raise ValueError('Bitte die interne Kundensuche im Teambereich verwenden.')
+
+    async def studio_customer_lookup_setup(self):
+        if self.guild_id!=GUILD:return
+        g=self.guild()
+        parent=await self.channel('1576520863522488401')
+        if not isinstance(parent,discord.CategoryChannel):raise ValueError('Teamkategorie fehlt')
+        ids=await self.customer_lookup_roles()
+        roles=[r for r in await g.fetch_roles() if str(r.id) in ids and not r.is_default()]
+        if not roles:raise ValueError('Keine Supportrollen für Kundensuche vorhanden')
+        ow={g.default_role:discord.PermissionOverwrite(view_channel=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,embed_links=True)}
+        for role in roles:ow[role]=discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False)
+        candidates=[c for c in g.text_channels if c.category_id==parent.id and c.topic=='LiveryLab | Interne Kundensuche']
+        if len(candidates)>1:raise ValueError('Kundensuchkanal nicht eindeutig')
+        if candidates:
+            c=candidates[0]
+            if c.overwrites!=ow:await c.edit(overwrites=ow,reason='LiveryLab interne Kundensuche')
+        else:
+            c=await g.create_text_channel('kundensuche',category=parent,overwrites=ow,topic='LiveryLab | Interne Kundensuche',reason='LiveryLab Support')
+        if c.permissions_for(g.default_role).view_channel:raise ValueError('Kundensuchkanal nicht privat')
+        if getattr(self,'_customer_lookup_panel_channel',None)==c.id:return
+        e=discord.Embed(title='🔎 LiveryLab | Kundenübersicht',description='Suche nach der Kundennummer aus einer Bestellung. Du erhältst eine private Übersicht über die zugehörigen Bestellungen, Leistungen und den Bearbeitungsstatus.\n\nNur für das zuständige Supportteam. Ergebnisse werden nicht öffentlich im Chat gespeichert.',color=0x4936A8)
+        v=discord.ui.View(timeout=None)
+        v.add_item(discord.ui.Button(label='Kunden suchen',emoji='🔎',style=discord.ButtonStyle.primary,custom_id='ll10:customer_lookup:open'))
+        async for msg in c.history(limit=50):
+            if msg.author.id==self.user.id and any(getattr(x,'custom_id',None)=='ll10:customer_lookup:open' for row in msg.components for x in getattr(row,'children',[])):
+                await msg.edit(embed=e,view=v,allowed_mentions=discord.AllowedMentions.none());break
+        else:await c.send(embed=e,view=v,allowed_mentions=discord.AllowedMentions.none())
+        self._customer_lookup_panel_channel=c.id
+
+    async def customer_lookup_form(self,i):
+        await self.customer_lookup_access(i)
+        modal=discord.ui.Modal(title='LiveryLab | Kundensuche',timeout=300)
+        number=discord.ui.TextInput(label='Kundennummer',placeholder='Nummer aus der Bestellung',max_length=24,required=True)
+        modal.add_item(number)
+        async def submit(j):
+            await j.response.defer(ephemeral=True)
+            try:
+                await self.customer_lookup_access(j)
+                n=parse_support_customer_number(number.value)
+                if n.isdecimal():
+                    rows=await self.store_orders(uid=int(n))
+                else:
+                    rows=await self.fetch_all('tickets',f'metadata->shop_order->>customer_number=eq.{n}&metadata->shop_order->>source=eq.price_panel&order=id')
+                rows=[t for t in rows if is_shop_ticket(t) and not deleted(t) and customer_label(info(t),t['user_id'])==n]
+                users={str(t['user_id']) for t in rows}
+                if len(users)>1:raise ValueError('Kundennummer nicht eindeutig. Bitte Administration informieren.')
+                await self.event_log('Ticket · Kundensuche',{'actor_id':str(j.user.id),'channel_id':str(j.channel_id),'count':len(rows)})
+                if not rows:
+                    await j.followup.send('Keine Bestellungen zu dieser Kundennummer gefunden.',ephemeral=True);return
+                e=discord.Embed(title='🔎 Kundenübersicht',description=f'**Kundennummer:** {n}\n**Kunde:** <@{next(iter(users))}>\n**Bestellungen:** {len(rows)}\n\nNur für dich sichtbar.',color=0x4936A8)
+                for t in rows[-10:][::-1]:
+                    product=discord.utils.escape_mentions(str(info(t).get('package','—')))[:150]
+                    e.add_field(name=f'{order_number(t)} · {product}'[:256],value=f'Status: {stage(t)}\nZahlung: {payment_label(t)}',inline=False)
+                if len(rows)>10:e.set_footer(text='Die 10 neuesten Bestellungen werden angezeigt.')
+                await j.followup.send(embed=e,ephemeral=True,allowed_mentions=discord.AllowedMentions.none())
+            except ValueError as exc:
+                await j.followup.send(str(exc)[:400],ephemeral=True)
+            except Exception:
+                log.exception('Interne Kundensuche fehlgeschlagen')
+                await j.followup.send('Kundensuche momentan nicht verfügbar.',ephemeral=True)
+        modal.on_submit=submit
+        await i.response.send_modal(modal)
+
     async def customer_support_form(self,i,reference=''):
         if self.guild_id!=GUILD or i.guild_id!=GUILD or i.user.bot:raise ValueError('Falscher Server')
         modal=discord.ui.Modal(title='LiveryLab | Kunden-Support',timeout=600)
