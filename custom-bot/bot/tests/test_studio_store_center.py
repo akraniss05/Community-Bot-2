@@ -54,11 +54,8 @@ class Flows(unittest.IsolatedAsyncioTestCase):
         b.fetch_channel.assert_not_awaited()  # ohne Transkript bleibt der Kanal bestehen
     async def test_customer_number_never_blocks_order(self):
         b=self.bot({});b.db.rpc=AsyncMock(side_effect=RuntimeError('Migration fehlt'))
-        self.assertIsNone(await StudioStoreCenter.store_customer_number(b,'123456789012345678'))
-        b.db.rpc=AsyncMock(return_value='LL-00009')
-        self.assertEqual(await StudioStoreCenter.store_customer_number(b,'123456789012345678'),'LL-00009')
-        b.db.rpc=AsyncMock(return_value='; drop')
-        self.assertIsNone(await StudioStoreCenter.store_customer_number(b,'123456789012345678'))
+        self.assertEqual(await StudioStoreCenter.store_customer_number(b,'123456789012345678'),'123456789012345678')
+        b.db.rpc.assert_not_awaited()
     async def test_store_orders_hide_deleted(self):
         rows=[order(),order(dashboard_deleted_at='x',completed_at='y')]
         b=SimpleNamespace(fetch_all=AsyncMock(return_value=rows))
