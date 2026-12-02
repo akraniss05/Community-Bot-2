@@ -158,6 +158,36 @@ class StudioTickets:
                 await c.send(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t),allowed_mentions=discord.AllowedMentions.none())
             else:await matches[0].edit(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t))
         else:await c.send(embed=ticket_embed(t,category),view=ticket_controls(t['id'],t))
+    async def studio_ticket_name_sync(self):
+        if self.guild_id!=GUILD or getattr(self,'_typed_ticket_names_ready',False):return
+        from studio_store import typed_ticket_name,ticket_name_prefix
+        rows=await self.fetch_all('tickets','status=in.(open,claimed)&channel_id=not.is.null&order=id')
+        failed=False
+        for row in rows:
+            try:
+                async with self.locks.setdefault(f"ticket-action:{row['id']}",asyncio.Lock()):
+                    found=await self.db.get('tickets',f"id=eq.{row['id']}&limit=1")
+                    if not found or found[0]['status'] not in ('open','claimed'):continue
+                    current=found[0]
+                    c=await self.channel(current['channel_id'])
+                    if not isinstance(c,discord.TextChannel) or c.guild.id!=GUILD or c.permissions_for(c.guild.default_role).view_channel:continue
+                    meta=dict(current.get('metadata') or {})
+                    naming=meta.get('ticket_channel_naming')
+                    if not naming:
+                        prefix,number=await self.reserve_ticket_channel_number(current['category_id'])
+                        naming={'prefix':prefix,'number':number}
+                        meta['ticket_channel_naming']=naming
+                        if not await self.db.patch('tickets',f"id=eq.{current['id']}&status=eq.{current['status']}",{'metadata':meta}):
+                            failed=True;continue
+                    name=typed_ticket_name(naming['prefix'],naming['number'])
+                    if c.name!=name:
+                        await c.edit(name=name,reason='LiveryLab Ticket-Namensformat')
+            except discord.NotFound:continue
+            except Exception:
+                failed=True
+                log.exception('Ticketname konnte nicht aktualisiert werden: %s',row['id'])
+        self._typed_ticket_names_ready=not failed
+
     async def studio_shop_card_migrate(self):
         if self.guild_id!=GUILD or getattr(self,'_shop_cards_v96',False):return
         rows=await self.store_orders(True)
@@ -186,7 +216,7 @@ class StudioTickets:
                     meta['shop_order']=order
                     if not await self.db.patch('tickets',f"id=eq.{current['id']}&status=eq.{current['status']}",{'metadata':meta}):raise RuntimeError('Bestellung gleichzeitig geändert')
                     current={**current,'metadata':meta}
-                if order.get('shop_number') and c.name==f"ticket-{current['id']}":
+                if order.get('shop_number') and not meta.get('ticket_channel_naming') and c.name==f"ticket-{current['id']}":
                     await c.edit(name=shop_channel_name(order['shop_number']),topic=f"NovaLab Shop · {order['shop_week']} · NOVA-{current['id']:04d}",reason='NovaLab Shop-Namensformat')
                 await self.refresh_ticket_card(c,current,await self.record(current['category_id'],'ticket_categories'))
         self._shop_cards_v96=True
