@@ -59,12 +59,12 @@ def queue_label(t):
 def customer_buttons(t):
     tid=t['id'];o=info(t)
     label='Auftrag übernehmen' if t['status'] in ('open','claimed') and not o.get('developer_id') and not completed_order(t) else 'Auftrag bearbeiten'
-    return [discord.ui.Button(label=tr(label,ticket_lang(t)),emoji='🛠️',style=discord.ButtonStyle.primary,custom_id=f'nova:order_work:{tid}:open')]
+    return [discord.ui.Button(label=tr(label,ticket_lang(t)),emoji='🛠️',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:open')]
 def overview_text(t,title):
     o=info(t);lang=ticket_lang(t);who=f"<@{t['user_id']}>" if t.get('user_id') else '—'
     username=discord.utils.escape_markdown(discord.utils.escape_mentions(str(o.get('customer_username') or '')))[:100]
     fields=[('🛍️ Produkt',tr(str(o.get('package','—')),lang)),('👤 Bestellt von',(username+' · ' if username else '')+who),('🪪 Kundennummer',customer_label(o,t.get('user_id'))),('💎 Gesamtpreis',tr(displayed_price(t),lang)),('🛠️ Entwickler',f"<@{o['developer_id']}>" if o.get('developer_id') else tr('Noch nicht zugewiesen',lang)),('💳 Zahlung',tr(payment_label(t),lang))]
-    text='## 📦 NOVALAB | '+tr(title,lang)+'\n-# '+order_number(t)+'\n\n'+'\n\n'.join('**'+tr(label,lang)+'**\n'+value for label,value in fields)
+    text='## 📦 LIVERYLAB | '+tr(title,lang)+'\n-# '+order_number(t)+'\n\n'+'\n\n'.join('**'+tr(label,lang)+'**\n'+value for label,value in fields)
     answers=(t.get('metadata') or {}).get('ticket_answers',[])
     if answers:text+='\n\n**💬 '+tr('Dein Wunsch',lang)+'**\n'+discord.utils.escape_mentions(str(answers[0][1]))[:500]
     return text
@@ -72,7 +72,7 @@ def order_layout(t,ping=None):
     v=discord.ui.LayoutView(timeout=None)
     text=overview_text(t,'BESTELLUNG')
     if ping:text=ping+'\n'+text
-    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text),discord.ui.Separator(),discord.ui.ActionRow(*customer_buttons(t)),discord.ui.TextDisplay('-# NovaLab Studios • Development Store'),accent_colour=0x4936A8))
+    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text),discord.ui.Separator(),discord.ui.ActionRow(*customer_buttons(t)),accent_colour=0x4936A8))
     return v
 def order_dm_layout(t,title,text):
     v=discord.ui.LayoutView(timeout=None)
@@ -120,7 +120,6 @@ def order_card(t):
         e.add_field(name=tr(name,lang),value=value,inline=False)
     answers=(t.get('metadata') or {}).get('ticket_answers',[])
     if answers:e.add_field(name=tr('Dein Wunsch',lang),value=discord.utils.escape_mentions(str(answers[0][1]))[:500],inline=False)
-    e.set_footer(text='NovaLab Studios • Development Store')
     return e
 class StudioStore:
     async def reserve_shop_number(self):
@@ -208,13 +207,18 @@ class StudioStore:
         await self.event_log('Bestellung · Fortschritt',{'ticket_id':t['id'],'actor_id':str(i.user.id),'progress':value})
         if phase=='ready':await self.order_notify(current,'Dein Auftrag ist fertiggestellt. Bitte kläre die Zahlung im Bestellticket.')
         await i.followup.send(tr('✅ Fortschritt gespeichert.','de'),ephemeral=True)
-    async def order_assign(self,i,developer,self_assign=False):
+    async def order_assign(self,i,developer,self_assign=False,*,ticket_id=None):
         if i.guild_id!=GUILD:raise ValueError('Falscher Server')
-        rows=await self.db.get('tickets',f'channel_id=eq.{i.channel_id}&limit=1')
-        if not rows or not is_shop_ticket(rows[0]):raise ValueError('Bestellung nicht gefunden')
-        tid=rows[0]['id']
+        if ticket_id is None:
+            rows=await self.db.get('tickets',f'channel_id=eq.{int(i.channel_id)}&status=in.(open,claimed)&limit=2')
+            if len(rows)!=1 or not is_shop_ticket(rows[0]):raise ValueError('Keine eindeutige aktive Bestellung in diesem Kanal')
+            tid=int(rows[0]['id'])
+        else:
+            tid=int(ticket_id)
         async with self.locks.setdefault(f"ticket-action:{tid}",asyncio.Lock()):
-            t=await self.interaction_ticket(i,tid);o=dict(info(t));actor=await self.guild().fetch_member(i.user.id)
+            t=await self.interaction_ticket(i,tid)
+            if not is_shop_ticket(t):raise ValueError('Kein Shop-Ticket')
+            o=dict(info(t));actor=await self.guild().fetch_member(i.user.id)
             admin=await self.ticket_admin(actor)
             if not admin and (not self_assign or developer.id!=actor.id):raise ValueError('Nur Selbstzuweisung oder Administration')
             if t['status'] not in ('open','claimed') or completed_order(t):raise ValueError('Auftrag ist geschlossen')
@@ -269,7 +273,7 @@ class StudioStore:
             if not admin:raise ValueError('Abgeschlossene oder geschlossene Aufträge werden nur durch die Administration verwaltet')
         if action=='open' and not o.get('developer_id') and t['status'] in ('open','claimed') and not completed_order(t):
             await i.response.defer(ephemeral=True)
-            await self.order_assign(i,actor,self_assign=True);return
+            await self.order_assign(i,actor,self_assign=True,ticket_id=tid);return
         if str(actor.id)==str(t['user_id']) and actor.id!=self.guild().owner_id or not admin and str(actor.id)!=str(o.get('developer_id')):raise ValueError('Nur zuständiger Entwickler')
         if action in ('progress','phase'):raise ValueError('Fortschrittsverwaltung wurde entfernt')
         if action=='offer':
@@ -291,7 +295,7 @@ class StudioStore:
             await i.response.defer(ephemeral=True)
             cfg=await self.store_settings();methods=cfg['methods'] if not o.get('giveaway_id') else ['Kostenlos']
             if not methods:raise ValueError('Zahlungsmethoden zuerst mit /store konfigurieren')
-            view=discord.ui.View(timeout=None);view.add_item(discord.ui.Select(placeholder='Zahlungsmethode wählen',options=[discord.SelectOption(label=x,value=x) for x in methods],custom_id=f'nova:order_work:{tid}:payment_method'))
+            view=discord.ui.View(timeout=None);view.add_item(discord.ui.Select(placeholder='Zahlungsmethode wählen',options=[discord.SelectOption(label=x,value=x) for x in methods],custom_id=f'll10:order_work:{tid}:payment_method'))
             await i.followup.send(tr('Zahlungsaufforderung nach Fertigstellung erstellen.',lang),view=localize_view(view,lang),ephemeral=True);return
         if action=='payment_method':
             await i.response.defer(ephemeral=True)
@@ -311,10 +315,10 @@ class StudioStore:
         view=discord.ui.View(timeout=None)
         locked=t['status'] not in ('open','claimed') or paid_order(t) or completed_order(t) or bool(o.get('payment_requested_at'))
         if custom_order(o) and (o.get('offer') or {}).get('state')!='accepted' and not locked:
-            view.add_item(discord.ui.Button(label='Give Offer',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'nova:order_work:{tid}:offer'))
+            view.add_item(discord.ui.Button(label='Give Offer',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:offer'))
         can_finish=not custom_order(o) or (o.get('offer') or {}).get('state')=='accepted'
         for label,target,style,disabled in [('Als erledigt markieren','ready',3,locked or not can_finish or bool(o.get('ready_at'))),('Geld erhalten','money',3,not o.get('ready_at') or paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Übergabe abgeschlossen','deliver',3,not paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Ticket schließen','close',4,t['status'] not in ('open','claimed'))]:
-            view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'nova:order_dev:{tid}:{target}',disabled=disabled))
+            view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{target}',disabled=disabled))
         await i.followup.send(embed=discord.Embed(title='🛠️ Bestellung verwalten',description=f"**{order_number(t)}**\n{displayed_price(t)}",color=0x4936A8),view=localize_view(view,lang),ephemeral=True)
     async def order_payment_request(self,i,method):
         await self.check_price_admin(i);t=await self.store_ticket(i,admin=True)
