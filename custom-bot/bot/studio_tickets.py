@@ -218,11 +218,17 @@ class StudioTickets:
             await self.ticket_channel_deleted(cid)
         # Also recover deletions that happened while the bot was offline.
         active=await self.fetch_all('tickets','status=in.(open,claimed,closed)&channel_id=not.is.null&order=id')
-        if active:
-            existing={str(c.id) for c in await self.guild().fetch_channels()}
-            for t in active:
-                cid=t.get('channel_id')
-                if cid and str(cid) not in existing:await self.ticket_channel_deleted(cid)
+        for t in active:
+            cid=t.get('channel_id')
+            if not cid:continue
+            # A cache miss or an unknown Discord channel type does not establish deletion.
+            if self.guild().get_channel(int(cid)) is not None:continue
+            try:
+                await self.channel(cid)
+            except discord.NotFound:
+                await self.ticket_channel_deleted(cid)
+            except (discord.HTTPException,discord.InvalidData,ValueError):
+                log.warning('Ticketkanal %s konnte nicht sicher geprüft werden; Datensatz bleibt erhalten',cid)
     async def studio_ticket_v10_sync(self):
         if self.guild_id!=GUILD:return
         # Refresh existing support control cards once per process; preserve ticket content.
