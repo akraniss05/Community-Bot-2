@@ -204,11 +204,13 @@ class StudioStore:
             await self.refresh_ticket_card(channel,current,category)
         except Exception:log.exception('Bestellkarte oder Ticketrouting noch nicht aktualisiert')
         return current
-    async def order_progress(self,i,value,note,phase=None):
+    async def order_progress(self,i,value,note,phase=None,*,ticket_id=None):
         if phase!='ready' or value!=100:raise ValueError('Nur Fertigstellung markieren; Fortschritt wurde entfernt')
-        t=await self.store_ticket(i)
+        t=await self.store_ticket(i) if ticket_id is None else await self.interaction_ticket(i,ticket_id)
         async with self.locks.setdefault(f"ticket-action:{t['id']}",asyncio.Lock()):
-            t=await self.store_ticket(i);o=dict(info(t))
+            t=await self.interaction_ticket(i,t['id'])
+            if not is_shop_ticket(t):raise ValueError('Keine Bestellung')
+            o=dict(info(t))
             member=await self.guild().fetch_member(i.user.id)
             if not await self.developer_member(member) or (str(member.id)==str(t['user_id']) and member.id!=self.guild().owner_id) or (not await self.ticket_admin(member) and str(member.id)!=str(o.get('developer_id'))):raise ValueError('Nur zugewiesene Entwickler oder Administration dürfen Fortschritt bearbeiten')
             if t['status'] not in ('open','claimed') or paid_order(t) or completed_order(t) or o.get('payment_requested_at'):raise ValueError('Fortschritt ist nicht mehr bearbeitbar')
@@ -224,7 +226,7 @@ class StudioStore:
             if phase=='ready':o['ready_at']=now().isoformat()
             else:o.pop('ready_at',None)
             current=await self.order_update(t,o)
-        await self.event_log('Bestellung · Fortschritt',{'ticket_id':t['id'],'actor_id':str(i.user.id),'progress':value})
+        await self.event_log('Bestellung · Fertigstellung',{'ticket_id':t['id'],'actor_id':str(i.user.id),'progress':value})
         if phase=='ready':await self.order_notify(current,'Dein Auftrag ist fertiggestellt. Bitte kläre die Zahlung im Bestellticket.')
         await i.followup.send(tr('✅ Fortschritt gespeichert.','de'),ephemeral=True)
     async def order_assign(self,i,developer,self_assign=False,*,ticket_id=None):
