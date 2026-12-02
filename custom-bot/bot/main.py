@@ -7,7 +7,7 @@ import discord
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 from db import Database
-from studio_launch import StudioLaunch, GUILD, is_shop_ticket
+from studio_launch import StudioLaunch, GUILD, is_shop_ticket, record_id
 from studio_tickets import StudioTickets, ticket_controls, review_window_open, ticket_embed, order_questions
 from studio_shop import StudioShop, application_option, PRODUCT_CATEGORIES, order_product, CUSTOM_CATEGORY
 from studio_pricing import StudioPricing
@@ -201,7 +201,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 except Exception as e:
                     log.exception('Aktion fehlgeschlagen')
                     await self.db.patch('actions',f"id=eq.{a['id']}",{'status':'failed','result':str(e)[:500],'finished_at':datetime.now(timezone.utc).isoformat()})
-            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V10.4-typed-ticket-names','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
+            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V10.5-verified-customer-support','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
             try:
                 with open('/tmp/novalab-heartbeat','w',encoding='utf-8') as heartbeat_file:heartbeat_file.write(datetime.now(timezone.utc).isoformat())
             except OSError:log.exception('Lokaler Healthcheck konnte nicht aktualisiert werden')
@@ -494,7 +494,14 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             raise ValueError('Ticketkategorie fehlt. Bitte das aktuelle Panel verwenden.') from None
         d=r['data']
         if d.get('enabled',True) is False: raise ValueError('Ticketkategorie ist deaktiviert: '+r['name'])
-        await self.check_ticket_customer(i,d)
+        support_order=None
+        if self.guild_id==GUILD and str(r['id'])==record_id(71):
+            fields=dict(answers or [])
+            support_order,problem=await self.validate_customer_support(i,fields.get('Bestellnummer',''),fields.get('Anliegen',''))
+            from studio_store import order_number,info
+            answers=[('Bestellnummer',order_number(support_order)),('Bestellte Leistung',str(info(support_order).get('package','—'))),('Anliegen',problem)]
+        else:
+            await self.check_ticket_customer(i,d)
         lock=self.locks.setdefault(f'ticket:{i.user.id}',asyncio.Lock())
         async with lock:
             # Serialize creation per user, without restricting their number of tickets.
@@ -530,6 +537,8 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 if giveaway_id:
                     if not package or package['price']!='0 €':raise ValueError('Gewinn muss kostenlos sein')
                     meta['shop_order']['giveaway_id']=str(giveaway_id)
+                if support_order is not None:
+                    meta['customer_support_order_id']=int(support_order['id'])
                 meta['ticket_answers']=[(str(label),str(answer)) for label,answer in (answers or []) if label not in ('Gewählte Leistung','Preis')]
                 updated=await self.db.patch('tickets',f"id=eq.{row['id']}&status=eq.opening",{'channel_id':str(channel.id),'status':'open','metadata':meta})
                 if not updated:raise RuntimeError('Ticketreservierung wurde geändert')
@@ -541,6 +550,8 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 raise
             ticket={**row,'status':'open','channel_id':str(channel.id),'metadata':meta}
             await self.event_log('Ticket eröffnet',{'ticket_id':row['id'],'user_id':str(i.user.id),'channel_id':str(channel.id)})
+            if support_order is not None:
+                await self.event_log('Ticket Kunden-Support eröffnet',{'ticket_id':row['id'],'user_id':str(i.user.id),'order_number':order_number(support_order),'channel_id':str(channel.id)})
             if package:await self.event_log('Bestellung eröffnet',{'ticket_id':row['id'],'user_id':str(i.user.id),'package':package['label'],'giveaway':bool(giveaway_id)})
             v=ticket_controls(row['id'],ticket)
             try:
@@ -566,6 +577,8 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if self.guild_id==GUILD and str(required)=='1576442814911225967' and await self.store_orders(uid=member.id):return
         raise ValueError('Kunden-Support ist für Kunden mit einer Bestellung. Bitte nutze den allgemeinen Support.')
     async def ticket_form(self,i,id,package=None):
+        if self.guild_id==GUILD and str(id)==record_id(71):
+            await self.customer_support_form(i);return
         if self.guild_id==GUILD and bool(id in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY))!=bool(package):raise ValueError('Bestellungen sind nur über das Preis- & Leistungs-Panel möglich')
         r=await self.record(id,'ticket_categories');questions=r['data'].get('questions',[])
         if not r['data'].get('enabled',True):raise ValueError('Ticketkategorie ist noch nicht freigeschaltet')
@@ -970,6 +983,8 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if action=='ticket':
                 if self.guild_id==GUILD and id in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY):
                     raise ValueError('Bestellungen bitte ausschließlich über das Preis- & Leistungs-Panel öffnen')
+                if self.guild_id==GUILD and id==record_id(71):
+                    await self.customer_support_form(i);return
                 if self.guild_id==GUILD:
                     # Acknowledge immediately; database and Discord requests can exceed the 3s interaction deadline.
                     await i.response.defer(ephemeral=True)
@@ -1119,6 +1134,11 @@ if bot:
         except Exception as e:await i.followup.send(str(e)[:400],ephemeral=True)
     @bot.tree.command(name='myorders',description='Eigene Bestellungen anzeigen oder Support dazu öffnen')
     async def myorders(i:discord.Interaction,nummer:int|None=None,support:bool=False):
+        if support:
+            try:await bot.customer_support_form(i, f'NOVA-{nummer:04d}' if nummer is not None else '')
+            except Exception:
+                if not i.response.is_done():await i.response.send_message('Kunden-Support konnte nicht geöffnet werden.',ephemeral=True)
+            return
         await i.response.defer(ephemeral=True)
         try:await bot.my_orders(i,nummer,support)
         except Exception as e:await i.followup.send(str(e)[:400],ephemeral=True)
