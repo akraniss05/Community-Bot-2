@@ -1,0 +1,71 @@
+name: Import LiveryLab Hauptpanel ZIP
+on:
+  push:
+    branches: ['feature/liverylab-hauptpanel']
+    paths: ['LiveryLab-Community-Bot-2-Integration.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: liverylab-hauptpanel-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/feature/liverylab-hauptpanel'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/liverylab-hauptpanel
+      - name: Verify and extract exact prepared ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '0937a44afdd527d2846eafebea068fdc221370435c2706364bf079a07fcd43b6  LiveryLab-Community-Bot-2-Integration.zip' | sha256sum --check
+          python3 - <<'PY'
+          import ast, pathlib, stat, zipfile
+          root = pathlib.Path("custom-bot")
+          if root.exists():
+              raise SystemExit("custom-bot already exists; refusing to overwrite")
+          with zipfile.ZipFile("LiveryLab-Community-Bot-2-Integration.zip") as z:
+              if z.testzip() is not None or len(z.infolist()) != 209:
+                  raise SystemExit("Invalid archive")
+              entries = []
+              names = set()
+              for item in z.infolist():
+                  p = pathlib.PurePosixPath(item.filename)
+                  if p.is_absolute() or ".." in p.parts or "\\" in item.filename or stat.S_ISLNK(item.external_attr >> 16) or item.is_dir():
+                      raise SystemExit("Invalid path")
+                  if p.as_posix() in ("IMPORT-IN-GITHUB.py", "README-IMPORT.txt"):
+                      continue
+                  if not p.parts or p.parts[0] != "custom-bot" or any(x in (".git", ".github", "node_modules", ".next", "dist", "__pycache__") for x in p.parts):
+                      raise SystemExit("Unexpected path")
+                  if p.name.startswith(".env") and p.name not in (".env.example", ".env.bot.example", ".env.web.example"):
+                      raise SystemExit("Unexpected env file")
+                  if p in names:
+                      raise SystemExit("Duplicate path")
+                  names.add(p)
+                  entries.append((item, p))
+              if len(entries) != 207:
+                  raise SystemExit("Unexpected file count")
+              for item, p in entries:
+                  target = pathlib.Path(p)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  data = z.read(item)
+                  if target.suffix == ".py":
+                      ast.parse(data, filename=str(target))
+                  target.write_bytes(data)
+          ignore = pathlib.Path(".dockerignore")
+          old = ignore.read_text()
+          if "custom-bot/" not in old.splitlines():
+              ignore.write_text(old.rstrip() + "\ncustom-bot/\n")
+          PY
+          git add -f -- custom-bot
+          git add -- .dockerignore
+          git rm -- LiveryLab-Community-Bot-2-Integration.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import isolated LiveryLab custom bot and main panel"
+          git push origin HEAD:feature/liverylab-hauptpanel

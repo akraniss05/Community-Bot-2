@@ -1,0 +1,8 @@
+# Send only the runtime code to the Docker builder. Secrets, .git, frontend,
+# backups, node_modules, and local configuration stay outside the build.
+**
+!Dockerfile
+!main.py
+!bot/
+!bot/*.py
+!bot/requirements.txt

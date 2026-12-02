@@ -1,0 +1,7 @@
+# V8.7 Rollenstruktur
+- Existing Founder ID becomes Creator of NovaLab Studios, #D7263D, administrator only if exclusively held by the guild owner (or empty). No other member receives Creator. Old Co-Founder role is removed if manageable; no promotion or transfer.
+- Administration is the only other human role with Discord administrator in the managed role set. NovaLab Administration retains scoped order/ticket admin authority, not the global permission.
+- Trial Supporter, Junior Supporter, Junior Mod, Trial Developer, Head Developer created with no duplicate names; existing Supporter, Moderator and Developer reused. No trial moderator.
+- Scoped voice move for Junior Supporter, Supporter, Junior Mod, Moderator and Head Developer in relevant voice channels. Junior Mod can moderate messages/timeouts; Moderator additionally kick/ban/manage nicknames. Trial staff have no global moderation.
+- System of Nova Lab (#35115C) tries to edit this bot's managed role, otherwise uses a permission-free exclusive display role assigned only to this bot, placed above Creator among editable roles. Discord hierarchy and managed roles may require owner intervention. Actual ordering and limitations are reported in heartbeat. All editable ranks hoisted. Unknown roles are not changed.
+- All existing payment, verification and ticket flows remain. Test on non-admin members after deploying. Roles are created/edited on startup, not by the GitHub commit itself.
