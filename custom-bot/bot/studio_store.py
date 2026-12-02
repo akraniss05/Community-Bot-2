@@ -299,7 +299,7 @@ class StudioStore:
         if str(actor.id)==str(t['user_id']) and actor.id!=self.guild().owner_id or not admin and str(actor.id)!=str(o.get('developer_id')):raise ValueError('Nur zuständiger Entwickler')
         if action in ('progress','phase'):raise ValueError('Fortschrittsverwaltung wurde entfernt')
         if action=='offer':
-            await self.price_menu(i);return
+            await self.price_menu(i,ticket_id=tid);return
         if action=='legacy_progress':raise ValueError('Fortschrittsverwaltung wurde entfernt')
         if action=='disabled_legacy_progress':
             modal=discord.ui.Modal(title=tr('Entwicklungsfortschritt',lang))
@@ -339,7 +339,7 @@ class StudioStore:
         if custom_order(o) and (o.get('offer') or {}).get('state')!='accepted' and not locked:
             view.add_item(discord.ui.Button(label='Give Offer',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:offer'))
         can_finish=not custom_order(o) or (o.get('offer') or {}).get('state')=='accepted'
-        for label,target,style,disabled in [('Als erledigt markieren','ready',3,locked or not can_finish or bool(o.get('ready_at'))),('Geld erhalten','money',3,not o.get('ready_at') or paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Übergabe abgeschlossen','deliver',3,not paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Ticket schließen','close',4,t['status'] not in ('open','claimed'))]:
+        for label,target,style,disabled in [('Als erledigt markieren','ready',3,locked or not can_finish or bool(o.get('ready_at'))),('Geld anfordern','request',1,locked or not o.get('ready_at')),('Geld erhalten','money',3,not o.get('ready_at') or paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Übergabe abgeschlossen','deliver',3,not paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Ticket schließen','close',4,t['status'] not in ('open','claimed'))]:
             view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{target}',disabled=disabled))
         await i.followup.send(embed=discord.Embed(title='🛠️ Bestellung verwalten',description=f"**{order_number(t)}**\n{displayed_price(t)}",color=0x4936A8),view=localize_view(view,lang),ephemeral=True)
     async def order_payment_request(self,i,method,*,ticket_id=None):
