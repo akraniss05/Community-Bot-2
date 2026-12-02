@@ -1,4 +1,4 @@
-"""NovaLab-only launch refinement. No channel deletion. Exact owned-message cleanup."""
+"""LiveryLab-only launch refinement. No channel deletion. Exact owned-message cleanup."""
 import logging, uuid, asyncio
 import discord
 from studio_i18n import ticket_lang,localize_embed,localize_view,tr
@@ -62,7 +62,7 @@ class StudioLaunch:
         c=await self.channel(str(VOTES))
         if not isinstance(c,discord.TextChannel) or c.category_id!=COMMUNITY:raise ValueError('Umfragekanal verändert')
         vote_name='📊｜𝘂𝗺𝗳𝗿𝗮𝗴𝗲𝗻'
-        if c.name!=vote_name:await c.edit(name=vote_name,topic='Offizielle NovaLab-Umfragen. Abstimmen über die vom Bot veröffentlichten Optionen.',reason='NovaLab Community')
+        if c.name!=vote_name:await c.edit(name=vote_name,topic='Offizielle LiveryLab-Umfragen. Abstimmen über die vom Bot veröffentlichten Optionen.',reason='LiveryLab Community')
         # Only the bot should start official polls; members still vote using components.
         everyone=g.default_role
         perms=c.overwrites_for(everyone)
@@ -71,7 +71,7 @@ class StudioLaunch:
             perms.create_public_threads=False
             perms.create_private_threads=False
             perms.send_messages_in_threads=False
-            await c.set_permissions(everyone,overwrite=perms,reason='NovaLab offizielle Umfragen')
+            await c.set_permissions(everyone,overwrite=perms,reason='LiveryLab offizielle Umfragen')
         cat=await self.channel(str(COMMUNITY))
         member=g.get_role(1576442818262470857)
         if not member or not isinstance(cat,discord.CategoryChannel) or not cat.permissions_for(member).view_channel:raise ValueError('Community-Kategorie nicht für Mitglieder sichtbar')
@@ -89,11 +89,11 @@ class StudioLaunch:
                     log.warning('Vorschlagsforum benötigt Discord Community. Bitte Community aktivieren.')
                 return
             ow={g.default_role:discord.PermissionOverwrite(view_channel=False),member:discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=True,send_messages_in_threads=True,add_reactions=True),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,manage_threads=True)}
-            forum=await g.create_forum(forum_name,category=cat,position=max([ch.position for ch in channels if getattr(ch,'category_id',None)==COMMUNITY and not isinstance(ch,discord.VoiceChannel)]+[0])+1,topic='Erstelle einen Beitrag für deine Idee. Beschreibe sie klar und stimme mit 👍 oder 👎 über andere Vorschläge ab. Keine privaten Daten oder Werbung.',overwrites=ow,default_reaction_emoji='👍',available_tags=[discord.ForumTag(name='Bot'),discord.ForumTag(name='Website'),discord.ForumTag(name='Discord'),discord.ForumTag(name='Sonstiges')],slowmode_delay=30,reason='NovaLab Vorschläge')
+            forum=await g.create_forum(forum_name,category=cat,position=max([ch.position for ch in channels if getattr(ch,'category_id',None)==COMMUNITY and not isinstance(ch,discord.VoiceChannel)]+[0])+1,topic='Erstelle einen Beitrag für deine Idee. Beschreibe sie klar und stimme mit 👍 oder 👎 über andere Vorschläge ab. Keine privaten Daten oder Werbung.',overwrites=ow,default_reaction_emoji='👍',available_tags=[discord.ForumTag(name='Bot'),discord.ForumTag(name='Website'),discord.ForumTag(name='Discord'),discord.ForumTag(name='Sonstiges')],slowmode_delay=30,reason='LiveryLab Vorschläge')
         r=await self.record(SETTINGS)
         changed=await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{r['version']}",{'data':{**r['data'],'studio_cleanup_v2':False,'forum_setup_status':'ready','suggestion_forum_id':str(forum.id),'vote_channel_id':str(VOTES)}})
         if not changed:raise RuntimeError('Einstellungen gleichzeitig geändert')
-        log.info('NovaLab cleanup complete; forum %s',forum.id)
+        log.info('LiveryLab cleanup complete; forum %s',forum.id)
     async def on_thread_create(self,thread):
         if thread.guild.id!=GUILD:return
         fid=self.config.get('settings',{}).get('suggestion_forum_id')
