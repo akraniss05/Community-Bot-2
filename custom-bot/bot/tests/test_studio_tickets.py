@@ -97,3 +97,15 @@ class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Zahlungsdetails',[b.label for b in customer_buttons(t)])
         self.assertTrue(any(getattr(x,'url',None) for x in v.walk_children()))
         self.assertFalse(any(getattr(x,'custom_id',None) for x in v.walk_children()))
+
+
+class TicketChannelNamingTests(unittest.TestCase):
+    def test_separate_ticket_prefixes(self):
+        from studio_store import ticket_name_prefix,typed_ticket_name,is_ticket_channel_name,TICKET_NAME_PREFIXES
+        from studio_launch import record_id
+        for n,expected in [(10,'support-allgemein-1'),(11,'bestellung-discord-server-1'),(12,'bestellung-discord-bot-1'),(13,'bestellung-website-1'),(71,'kunden-support-1')]:
+            name=typed_ticket_name(ticket_name_prefix(record_id(n)),1)
+            self.assertEqual(name,expected)
+            self.assertTrue(is_ticket_channel_name(name))
+        self.assertEqual(len(set(TICKET_NAME_PREFIXES.values())),10)
+        self.assertFalse(is_ticket_channel_name('kunden-support'))
