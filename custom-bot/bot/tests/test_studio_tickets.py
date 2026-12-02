@@ -53,6 +53,19 @@ class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
         t={'id':42,'status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
         self.assertEqual([b.label for b in ticket_controls(42,t).children],['Auftrag übernehmen'])
 
+    async def test_assigned_order_lifecycle_buttons(self):
+        from studio_store import customer_buttons,order_layout
+        t={'id':42,'user_id':'1','status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein','key':'small','package_key':'small','price':'10 €','developer_id':'2'}}}
+        buttons={b.custom_id.rsplit(':',1)[-1]:b for b in customer_buttons(t)}
+        self.assertEqual(set(buttons),{'ready','request','money','deliver','close'})
+        self.assertFalse(buttons['ready'].disabled)
+        self.assertTrue(buttons['request'].disabled)
+        t['metadata']['shop_order']['ready_at']='2026-12-02T10:00:00+00:00'
+        buttons={b.custom_id.rsplit(':',1)[-1]:b for b in customer_buttons(t)}
+        self.assertFalse(buttons['request'].disabled)
+        self.assertTrue(buttons['money'].disabled)
+        self.assertLessEqual(order_layout(t).total_children_count,40)
+
     async def test_v94_layout(self):
         from studio_store import order_layout
         t={'id':42,'user_id':'1','status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
@@ -69,7 +82,7 @@ class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(v.total_children_count,40)
         self.assertLessEqual(v.content_length(),4000)
         self.assertEqual(len(v.children),1)
-        self.assertEqual(customer_buttons(t)[-1].label,'Auftrag bearbeiten')
+        self.assertEqual(customer_buttons(t),[])
         self.assertNotIn('Zahlungsdetails',[b.label for b in customer_buttons(t)])
         self.assertTrue(any(getattr(x,'url',None) for x in v.walk_children()))
         self.assertFalse(any(getattr(x,'custom_id',None) for x in v.walk_children()))
