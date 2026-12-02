@@ -51,7 +51,7 @@ class StudioDeveloper:
         o=info(t);admin=await self.ticket_admin(member);mine=str(o.get('developer_id'))==str(member.id)
         view=discord.ui.View(timeout=None);active=t['status'] in ('open','claimed') and not completed_order(t)
         for label,target,style,disabled in [('Auftrag übernehmen','take',1,not active or bool(o.get('developer_id'))),('Fortschritt & Status','edit',1,not active or not (mine or admin) or bool(o.get('payment_requested_at'))),('Als erledigt markieren','ready',3,not active or not (mine or admin) or bool(o.get('payment_requested_at'))),('Geld erhalten','money',3,not active or not (mine or admin) or not o.get('payment_requested_at') or paid_order(t)),('Übergabe abgeschlossen','deliver',3,not active or not (mine or admin) or not paid_order(t)),('Ticket schließen','close',4,not active or not (mine or admin))]:
-            view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'nova:order_dev:{tid}:{target}',disabled=disabled))
+            view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{target}',disabled=disabled))
         await i.followup.send(embed=discord.Embed(title='🧑‍💻 DEVELOPER WORKSPACE',description=f"**{order_number(t)}**\n\n{stage(t)} · **{progress(t)} %**\n\nWarteschlange: **{o.get('developer_queue_position') or '—'}**\n\nAngebot: /offer · Zahlungsaufforderung: /payment",color=0x6366F1),view=view,ephemeral=True)
     async def shop_dev_action(self,i,target):
         tid,action=target.split(':',1);tid=int(tid)
@@ -89,7 +89,7 @@ class StudioDeveloper:
                 current=await self.interaction_ticket(i,tid);o=dict(info(current))
                 if completed_order(current) or paid_order(current) or not o.get('ready_at') or current['status'] not in ('open','claimed') or str(o.get('developer_id'))!=str(member.id) and not await self.ticket_admin(member):raise ValueError('Keine Zahlungsbestätigung möglich')
                 if o.get('payment_check_requested'):raise ValueError('Owner wurde bereits informiert')
-                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Geld erhalten – Owner bestätigen',style=discord.ButtonStyle.success,custom_id=f'nova:ticket_payment_finish:{tid}'))
+                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Geld erhalten – Owner bestätigen',style=discord.ButtonStyle.success,custom_id=f'll10:ticket_payment_finish:{tid}'))
                 await (await self.channel(current['channel_id'])).send(content=f'<@{self.guild().owner_id}>',embed=discord.Embed(title='💳 Zahlung prüfen',description='Developer meldet einen Zahlungseingang. Nur der Owner darf Zahlung und vollständige Übergabe bestätigen. Danach wird der Review angefordert.',color=0xF59E0B),view=v,allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=self.guild().owner_id)],roles=False,everyone=False))
                 o['payment_check_requested']=now().isoformat();await self.order_update(current,o)
             await i.followup.send(tr('Owner wurde zur Zahlungsprüfung aufgefordert.','de'),ephemeral=True);return
@@ -98,7 +98,7 @@ class StudioDeveloper:
             await i.response.defer(ephemeral=True)
             if paid_order(t) and not completed_order(t):raise ValueError('Bezahlten Auftrag zuerst übergeben und abschließen')
             if action=='close':
-                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Schließung bestätigen',style=discord.ButtonStyle.danger,custom_id=f'nova:order_dev:{tid}:close_confirm'))
+                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Schließung bestätigen',style=discord.ButtonStyle.danger,custom_id=f'll10:order_dev:{tid}:close_confirm'))
                 await i.followup.send('Bestellung schließen? Das Transkript bleibt erhalten.',view=v,ephemeral=True);return
             async with self.locks.setdefault(f'ticket-action:{tid}',asyncio.Lock()):
                 t=await self.interaction_ticket(i,tid)
