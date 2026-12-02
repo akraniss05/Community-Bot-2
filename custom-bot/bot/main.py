@@ -114,7 +114,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             c=await self.channel(d['channel_id'])
             await c.send(**self.message(d,member))
             if kind=='welcome':
-                for id in d.get('role_ids',[]):
+                for id in ([] if self.guild_id==GUILD else d.get('role_ids',[])):
                     if self.guild_id==GUILD and privileged_role(id,self.config):continue
                     role=member.guild.get_role(snowflake(id))
                     if safe_role(role,member.guild,self.config.get('security',{}).get('protected_roles',[])): await member.add_roles(role,reason='NovaLab Autorolle')
@@ -483,10 +483,13 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         async with lock:
             # Serialize creation per user, without restricting their number of tickets.
             parent=await self.channel(d['category_id'])
+            if not parent.permissions_for(i.guild.me).manage_channels:raise ValueError('Bot benötigt Kanalverwaltung in der Ticket-Kategorie')
             if not isinstance(parent,discord.CategoryChannel): raise ValueError('Keine Discord-Kategorie')
             overwrites={i.guild.default_role:discord.PermissionOverwrite(view_channel=False),i.user:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True),i.guild.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,manage_channels=True,read_message_history=True,mention_everyone=True)}
+            live_roles={str(role.id):role for role in await i.guild.fetch_roles()}
+            if not d.get('support_roles'):raise ValueError('Keine Supportrollen konfiguriert')
             for rid in d.get('support_roles',[]):
-                role=i.guild.get_role(snowflake(rid))
+                role=live_roles.get(str(rid))
                 if not role or role.is_default():raise ValueError('Supportrolle fehlt oder ist @everyone – private Ticketanlage abgebrochen')
                 overwrites[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
             if package:
@@ -943,7 +946,12 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if action=='ticket':
                 if self.guild_id==GUILD and id in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY):
                     raise ValueError('Bestellungen bitte ausschließlich über das Preis- & Leistungs-Panel öffnen')
-                await self.ticket_form(i,id);return
+                if self.guild_id==GUILD:
+                    # Acknowledge immediately; database and Discord requests can exceed the 3s interaction deadline.
+                    await i.response.defer(ephemeral=True)
+                    await self.open_ticket(i,id)
+                else:await self.ticket_form(i,id)
+                return
             if action in ('ticket_handoff','ticket_handoff_pick','ticket_handoff_accept','ticket_handoff_decline','ticket_delete_prompt','ticket_delete_confirm','ticket_complete','ticket_complete_confirm','ticket_payment','ticket_payment_confirm','ticket_payment_finish','ticket_payment_finish_confirm'):
                 await self.ticket_special(i,action[7:],id);return
             await i.response.defer(ephemeral=True)
