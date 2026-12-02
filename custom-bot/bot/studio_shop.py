@@ -56,8 +56,7 @@ def package_panel(key,selected=None,prices=None,overrides=None):
     product=product_view(key,overrides)
     if selected is not None:get_package(f'{key}:{selected}')
     extra=''.join(f'\n{label}: **{product[k]}**' for k,label in (('delivery','⏱️ Lieferzeit'),('support','🛟 Supportzeit')) if product.get(k))
-    embed=discord.Embed(title=product['title'],description='**NOVALAB / SERVICE KONFIGURATOR**\n'+product['description']+extra+'\n\n① Paket wählen  ·  ② Jetzt bestellen  ·  ③ Wunsch senden',color=0x4936A8)
-    if product.get('image'):embed.set_image(url=product['image'])
+    embed=discord.Embed(title=product['title'],description='**LIVERYLAB / BESTELLUNG**\n'+product['description']+extra+'\n\n① Paket wählen  ·  ② Jetzt bestellen  ·  ③ Wunsch senden',color=0x4936A8)
     options=[]
     for original in product['packages']:
         pack={**original,'price':prices.get(key+':'+original['key'],original['price'])}
@@ -71,9 +70,9 @@ def package_panel(key,selected=None,prices=None,overrides=None):
         embed.add_field(name='✅ Deine Auswahl',value=f"**{pack['label']}** · {pack['price']}"+(' · Custom-Anfrage' if not fixed_price(pack['price']) else ''),inline=False)
     embed.set_footer(text='Feste Paketpreise ohne Angebot · Individuelle Preise nur als Custom-Anfrage')
     view=discord.ui.View(timeout=None)
-    view.add_item(discord.ui.Select(custom_id=f'nova:shop_pick:{key}',placeholder='📦 Klein oder Groß auswählen',options=options,row=0))
-    view.add_item(discord.ui.Button(label='Jetzt bestellen',emoji='🛒',style=discord.ButtonStyle.success,custom_id=f'nova:shop_order:{key}:{selected or "none"}',disabled=selected is None,row=1))
-    view.add_item(discord.ui.Button(label='Custom-Anfrage',emoji='✨',style=discord.ButtonStyle.secondary,custom_id=f'nova:shop_order:{key}:custom',row=1))
+    view.add_item(discord.ui.Select(custom_id=f'll10:shop_pick:{key}',placeholder='📦 Klein oder Groß auswählen',options=options,row=0))
+    view.add_item(discord.ui.Button(label='Jetzt bestellen',emoji='🛒',style=discord.ButtonStyle.success,custom_id=f'll10:shop_order:{key}:{selected or "none"}',disabled=selected is None,row=1))
+    view.add_item(discord.ui.Button(label='Custom-Anfrage',emoji='✨',style=discord.ButtonStyle.secondary,custom_id=f'll10:shop_order:{key}:custom',row=1))
     return embed,view
 class StudioShop:
     async def shop_detail(self,i,key):
