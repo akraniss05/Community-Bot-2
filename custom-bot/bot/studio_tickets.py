@@ -242,7 +242,18 @@ class StudioTickets:
                 try:
                     category=await self.record(t['category_id'],'ticket_categories')
                     await self.refresh_ticket_card(await self.channel(cid),t,category)
-                except Exception:log.exception('Ticketkarte konnte nicht repariert werden')
+                    # Remove only the stale controls from this bot-owned message.
+                    # Preserve its original text, embeds and attachments.
+                    if i.message.flags.components_v2:
+                        notice=discord.ui.LayoutView.from_message(i.message,timeout=None)
+                        for item in notice.walk_children():
+                            if isinstance(item,(discord.ui.Button,discord.ui.Select,discord.ui.UserSelect)):item.disabled=True
+                        await i.message.edit(view=notice)
+                    else:
+                        await i.message.edit(view=None)
+                except Exception:
+                    log.exception('Ticketkarte konnte nicht repariert werden')
+                    raise ValueError('Ticketsteuerung konnte nicht aktualisiert werden. Bitte das Team informieren.') from None
                 raise ValueError('Ticketbuttons wurden aktualisiert. Bitte erneut auf den aktuellen Button klicken.')
         raise ValueError('Kein passendes Ticket in diesem Kanal gefunden. Bitte die aktuelle Ticketnachricht verwenden.')
     async def ticket_special(self,i,action,target):
