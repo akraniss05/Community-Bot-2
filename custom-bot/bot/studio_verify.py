@@ -1,4 +1,4 @@
-"""NovaLab membership gate. Preserve private ACLs and avoid implicit role grants."""
+"""LiveryLab membership gate. Preserve private ACLs and avoid implicit role grants."""
 import asyncio, json, logging, secrets
 import discord
 from features import safe_role
@@ -9,7 +9,7 @@ MEMBER=1576442818262470857
 VERIFY=1576520828546191381
 HONEYPOT=1576520827451605216
 ENTRY={VERIFY,HONEYPOT}
-PANEL=json.loads("{\"embeds\":[{\"title\":\"🛡️ NOVALAB | SECURITY GATE\",\"description\":\"**DEIN ZUGANG ZU NOVALAB STUDIOS.**\\n\\nSchön, dass du da bist! Bestätige kurz, dass du kein Bot bist, und schalte unsere Community frei.\",\"color\":4798120,\"fields\":[{\"name\":\"01 · ✅ Verifizierung starten\",\"value\":\"Klicke auf den Button und löse eine zufällige, sehr einfache Plusaufgabe.\",\"inline\":false},{\"name\":\"02 · 🔓 Zugang freischalten\",\"value\":\"Nach der richtigen Antwort erhältst du die Mitgliedsrolle. Die Verifizierung verschwindet und unsere Community wird sichtbar.\",\"inline\":false},{\"name\":\"🍯 Sicherheitshinweis\",\"value\":\"Bitte schreibe nicht in den Honeypot. Er dient ausschließlich dem Schutz vor Spam.\",\"inline\":false}],\"footer\":{\"text\":\"NOVALAB STUDIOS • Secure Access\"},\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/rules.png\"}}],\"buttons\":[{\"label\":\"Verify\",\"emoji\":\"✅\",\"style\":1,\"action\":\"verify\",\"target\":\"1576442818262470857\"}],\"selects\":[],\"content\":\"\"}")
+PANEL=json.loads("{\"embeds\":[{\"title\":\"🛡️ LIVERYLAB | SECURITY GATE\",\"description\":\"**DEIN ZUGANG ZU LIVERYLAB STUDIOS.**\\n\\nSchön, dass du da bist! Bestätige kurz, dass du kein Bot bist, und schalte unsere Community frei.\",\"color\":4798120,\"fields\":[{\"name\":\"01 · ✅ Verifizierung starten\",\"value\":\"Klicke auf den Button und löse eine zufällige, sehr einfache Plusaufgabe.\",\"inline\":false},{\"name\":\"02 · 🔓 Zugang freischalten\",\"value\":\"Nach der richtigen Antwort erhältst du die Mitgliedsrolle. Die Verifizierung verschwindet und unsere Community wird sichtbar.\",\"inline\":false},{\"name\":\"🍯 Sicherheitshinweis\",\"value\":\"Bitte schreibe nicht in den Honeypot. Er dient ausschließlich dem Schutz vor Spam.\",\"inline\":false}],\"footer\":{\"text\":\"LIVERYLAB STUDIOS • Secure Access\"},\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/rules.png\"}}],\"buttons\":[{\"label\":\"Verify\",\"emoji\":\"✅\",\"style\":1,\"action\":\"verify\",\"target\":\"1576442818262470857\"}],\"selects\":[],\"content\":\"\"}")
 
 def math_challenge():
     a,b=1+secrets.randbelow(5),1+secrets.randbelow(5)
@@ -26,7 +26,7 @@ async def view_permission(c,target,allow):
     ow=c.overwrites_for(target)
     if ow.view_channel is allow:return
     ow.view_channel=allow
-    await c.set_permissions(target,overwrite=ow,reason='NovaLab Verifizierung')
+    await c.set_permissions(target,overwrite=ow,reason='LiveryLab Verifizierung')
 
 class StudioVerify:
     async def verify_role(self):
@@ -78,7 +78,7 @@ class StudioVerify:
         new={**data,'self_role_ids':[rid for rid in data.get('self_role_ids',[]) if str(rid)!=str(MEMBER)],'verify_gate_v1':'ready'}
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{settings['version']}",{'data':new}):raise RuntimeError('Einstellungen gleichzeitig geändert')
         await self.refresh()
-        log.info('NovaLab Verifizierung: Kanalrechte geprüft und Mathe-Gate aktiv')
+        log.info('LiveryLab Verifizierung: Kanalrechte geprüft und Mathe-Gate aktiv')
 
     async def studio_math_verify(self,i,target):
         if i.guild_id!=GUILD or i.channel_id!=VERIFY or str(target)!=str(MEMBER) or i.user.bot:raise ValueError('Bitte das Verifizierungspanel verwenden')
@@ -88,7 +88,7 @@ class StudioVerify:
         if role in i.user.roles:
             await i.response.send_message('✅ Du bist bereits verifiziert.',ephemeral=True);return
         question,expected=math_challenge()
-        modal=discord.ui.Modal(title='NovaLab · Sicherheitscheck',timeout=120)
+        modal=discord.ui.Modal(title='LiveryLab · Sicherheitscheck',timeout=120)
         answer=discord.ui.TextInput(label=f'Was ergibt {question}?',placeholder='Gib das Ergebnis ein',min_length=1,max_length=3,required=True)
         modal.add_item(answer)
         async def submit(j):
@@ -102,9 +102,9 @@ class StudioVerify:
                     role=await self.verify_role()
                     member=await self.guild().fetch_member(j.user.id)
                     if role not in member.roles:
-                        await member.add_roles(role,reason='NovaLab Mathe-Verifizierung')
+                        await member.add_roles(role,reason='LiveryLab Mathe-Verifizierung')
                         await self.event_log('Mitglied verifiziert',{'user_id':str(member.id)})
-                await j.followup.send('✅ Erfolgreich verifiziert! Willkommen bei NovaLab Studios. 💜',ephemeral=True)
+                await j.followup.send('✅ Erfolgreich verifiziert! Willkommen bei LiveryLab Studios. 💜',ephemeral=True)
             except Exception as e:await j.followup.send(str(e)[:300],ephemeral=True)
         modal.on_submit=submit
         await i.response.send_modal(modal)
