@@ -92,7 +92,7 @@ class StudioLogs:
                 if rid in roles:ow[roles[rid]]=discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False,create_public_threads=False,create_private_threads=False,send_messages_in_threads=False)
             if c:
                 if c.overwrites!=ow:await c.edit(overwrites=ow,reason='LiveryLab private Log-Berechtigungen')
-            else:c=await g.create_text_channel(name,category=parent,overwrites=ow,topic='NovaLab Studios • private '+key+' Logs',reason='NovaLab Logs')
+            else:c=await g.create_text_channel(name,category=parent,overwrites=ow,topic='LiveryLab Studios • private '+key+' Logs',reason='LiveryLab Logs')
             ids[key]=str(c.id)
             r=await self.record(SETTINGS)
             if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{r['version']}",{'data':{**r['data'],'log_channel_ids':ids}}):raise RuntimeError('Log-Konfiguration gleichzeitig geändert')
