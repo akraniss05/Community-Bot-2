@@ -24,17 +24,17 @@ def ticket_controls(tid,t=None,staff_menu=False):
     if t and is_shop_ticket(t):
         if staff_menu:
             for label,action,disabled in [('Geld erhalten','payment',paid_order(t) or completed_order(t) or not (t.get('metadata') or {}).get('shop_order',{}).get('payment_requested_at')),('Übergabe abgeschlossen','complete',completed_order(t) or not paid_order(t))]:
-                view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle.success,custom_id=f'nova:ticket_{action}:{tid}',disabled=disabled or t['status'] not in ('open','claimed')))
+                view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle.success,custom_id=f'll10:ticket_{action}:{tid}',disabled=disabled or t['status'] not in ('open','claimed')))
             return localize_view(view,lang)
         from studio_store import customer_buttons
         for btn in customer_buttons(t):view.add_item(btn)
         return localize_view(view,lang)
     for label,action,emoji,style in [('Claimen','claim','🙋',1),('Freigeben','release','↩️',2),('Weitergeben','handoff','🔄',1),('Schließen','close','🔒',4),('Löschen','delete_prompt','🗑️',4)]:
         if t and is_shop_ticket(t) and action in ('claim','release','handoff'):continue
-        view.add_item(discord.ui.Button(label=label,emoji=emoji,style=discord.ButtonStyle(style),custom_id=f'nova:ticket_{action}:{tid}'))
+        view.add_item(discord.ui.Button(label=label,emoji=emoji,style=discord.ButtonStyle(style),custom_id=f'll10:ticket_{action}:{tid}'))
     if t and is_shop_ticket(t):
-        view.add_item(discord.ui.Button(label='Gewinn bestätigen' if (t.get('metadata') or {}).get('shop_order',{}).get('giveaway_id') else 'Zahlung bestätigen',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'nova:ticket_payment:{tid}',row=1,disabled=paid_order(t) or completed_order(t) or not (t.get('metadata') or {}).get('shop_order',{}).get('payment_requested_at') or t['status'] not in ('open','claimed')))
-        view.add_item(discord.ui.Button(label='Übergabe abgeschlossen',emoji='✅',style=discord.ButtonStyle.success,custom_id=f'nova:ticket_complete:{tid}',row=1,disabled=completed_order(t) or not paid_order(t) or t['status'] not in ('open','claimed')))
+        view.add_item(discord.ui.Button(label='Gewinn bestätigen' if (t.get('metadata') or {}).get('shop_order',{}).get('giveaway_id') else 'Zahlung bestätigen',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'll10:ticket_payment:{tid}',row=1,disabled=paid_order(t) or completed_order(t) or not (t.get('metadata') or {}).get('shop_order',{}).get('payment_requested_at') or t['status'] not in ('open','claimed')))
+        view.add_item(discord.ui.Button(label='Übergabe abgeschlossen',emoji='✅',style=discord.ButtonStyle.success,custom_id=f'll10:ticket_complete:{tid}',row=1,disabled=completed_order(t) or not paid_order(t) or t['status'] not in ('open','claimed')))
 
     if t:
         actions={'claim':('open',),'release':('claimed',),'handoff':('claimed',),'close':('open','claimed'),'delete_prompt':('closed','archived')}
@@ -134,6 +134,7 @@ class StudioTickets:
     async def refresh_ticket_card(self,c,t,category):
         from studio_store import order_layout
         ids={f"nova:ticket_claim:{t['id']}",f"nova:order_manage:{t['id']}",f"nova:order_info:{t['id']}:progress",f"nova:order_work:{t['id']}:open"}
+        ids.update(x.replace('nova:','ll10:',1) for x in list(ids))
         def recognized(items):
             return any(getattr(x,'custom_id',None) in ids or recognized(getattr(x,'children',[])) for x in items)
         matches=[]
@@ -219,6 +220,52 @@ class StudioTickets:
             for t in active:
                 cid=t.get('channel_id')
                 if cid and str(cid) not in existing:await self.ticket_channel_deleted(cid)
+    async def studio_ticket_v10_sync(self):
+        if self.guild_id!=GUILD:return
+        # Refresh existing support control cards once per process; preserve ticket content.
+        if not getattr(self,'_ticket_v10_ready',False):
+            rows=await self.fetch_all('tickets','status=in.(open,claimed)&channel_id=not.is.null&order=id')
+            failed=False
+            for row in rows:
+                if is_shop_ticket(row):continue
+                try:
+                    async with self.locks.setdefault(f"ticket-action:{row['id']}",asyncio.Lock()):
+                        current=await self.db.get('tickets',f"id=eq.{row['id']}&limit=1")
+                        if not current or current[0]['status'] not in ('open','claimed'):continue
+                        t=current[0]
+                        await self.refresh_ticket_card(await self.channel(t['channel_id']),t,await self.record(t['category_id'],'ticket_categories'))
+                except discord.NotFound:continue
+                except Exception:
+                    failed=True
+                    log.exception('Ticketsteuerung konnte nicht migriert werden: %s',row['id'])
+            self._ticket_v10_ready=not failed
+
+    async def studio_closed_ticket_cleanup(self):
+        if self.guild_id!=GUILD:return
+        rows=await self.fetch_all('tickets','status=eq.closed&channel_id=not.is.null&order=id')
+        for row in rows:
+            tid=row['id']
+            try:
+                async with self.locks.setdefault(f'ticket-action:{tid}',asyncio.Lock()):
+                    current=await self.db.get('tickets',f'id=eq.{tid}&status=eq.closed&limit=1')
+                    if not current:continue
+                    t=current[0];meta=dict(t.get('metadata') or {})
+                    if is_shop_ticket(t) and paid_order(t) and not completed_order(t):continue
+                    if review_window_open(t):continue
+                    if (meta.get('ticket_review') or {}).get('state') in ('pending','sending','needs_review'):continue
+                    # Only remove a closed, recorded channel after a transcript exists.
+                    transcripts=await self.db.get('transcripts',f'ticket_id=eq.{tid}&select=id,path&limit=1')
+                    if not transcripts or not transcripts[0].get('path'):continue
+                    try:c=await self.channel(t['channel_id'])
+                    except discord.NotFound:pass
+                    else:
+                        if not isinstance(c,discord.TextChannel):raise ValueError('Ticketkanal ist kein Textkanal')
+                        if c.permissions_for(c.guild.default_role).view_channel:raise ValueError('Ticketkanal ist nicht privat')
+                        await c.delete(reason=f'LiveryLab: geschlossenes Ticket #{tid}, Transkript gespeichert')
+                    meta.pop('handoff',None);meta.update(channel_deleted=True,removed_from_active=True)
+                    await self.db.patch('tickets',f'id=eq.{tid}&status=eq.closed&channel_id=eq.{t["channel_id"]}',{'status':'archived','assigned_to':None,'metadata':meta})
+                    await self.event_log('Ticket automatisch entfernt',{'ticket_id':tid,'status':'archived'})
+            except Exception:log.exception('Automatische Ticketlöschung ausstehend: %s',tid)
     async def ticket_staff(self,member,category):
         return not member.bot and (await self.team(member) or bool(set(map(str,category['data'].get('support_roles',[]))).intersection(str(r.id) for r in member.roles)))
     async def ticket_admin(self,member):
@@ -277,7 +324,7 @@ class StudioTickets:
                 from studio_orders import agreed_price
                 agreed_price(meta['shop_order'])
                 if action=='complete':
-                    view=discord.ui.View(timeout=None);view.add_item(discord.ui.Button(label='Kaufabschluss bestätigen',emoji='✅',style=discord.ButtonStyle.success,custom_id=f'nova:ticket_complete_confirm:{tid}:{i.user.id}'))
+                    view=discord.ui.View(timeout=None);view.add_item(discord.ui.Button(label='Kaufabschluss bestätigen',emoji='✅',style=discord.ButtonStyle.success,custom_id=f'll10:ticket_complete_confirm:{tid}:{i.user.id}'))
                     await i.followup.send('Nur bestätigen, wenn die Zahlung geprüft und die vereinbarte Leistung übergeben wurde. Der Kunde erhält danach eine freiwillige Bewertungsanfrage.',view=view,ephemeral=True);return
                 if token!=str(i.user.id):raise ValueError('Diese Bestätigung ist nicht für dich')
                 order=dict(meta['shop_order']);cfg=await self.store_settings();order.update(auto_close=True,completed_at=datetime.now(timezone.utc).isoformat(),completed_by=str(i.user.id),support_until=(datetime.now(timezone.utc)+timedelta(days=int(cfg['support_days']))).isoformat());meta['shop_order']=order
@@ -298,7 +345,7 @@ class StudioTickets:
             if action=='handoff':
                 if not staff or not owner or t['status']!='claimed':raise ValueError('Nur der aktuelle Bearbeiter kann ein geclaimtes Ticket weitergeben')
                 view=discord.ui.View(timeout=None)
-                view.add_item(discord.ui.UserSelect(placeholder='Neues Teammitglied auswählen',min_values=1,max_values=1,custom_id=f'nova:ticket_handoff_pick:{tid}'))
+                view.add_item(discord.ui.UserSelect(placeholder='Neues Teammitglied auswählen',min_values=1,max_values=1,custom_id=f'll10:ticket_handoff_pick:{tid}'))
                 await i.followup.send('Wähle die Person aus. Sie muss die Übergabe bestätigen.',view=view,ephemeral=True);return
             if action=='handoff_pick':
                 if not staff or not owner or t['status']!='claimed':raise ValueError('Du bist nicht mehr der Bearbeiter')
@@ -310,7 +357,7 @@ class StudioTickets:
                 if not await self.db.patch('tickets',f"id=eq.{tid}&status=eq.claimed&assigned_to=eq.{i.user.id}",{'metadata':meta}):raise ValueError('Ticket gleichzeitig verändert')
                 view=discord.ui.View(timeout=None)
                 for label,a,style in [('Annehmen','accept',3),('Ablehnen','decline',4)]:
-                    view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'nova:ticket_handoff_{a}:{tid}:{token}'))
+                    view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:ticket_handoff_{a}:{tid}:{token}'))
                 await c.send(content=recipient.mention,embed=discord.Embed(title='🔄 Ticket-Übergabe',description=f'{i.user.mention} möchte dir Ticket #{tid} übergeben. Du hast 24 Stunden, um zu bestätigen.',color=9133302),view=view,allowed_mentions=discord.AllowedMentions(users=[recipient],roles=False,everyone=False))
                 await i.followup.send('Übergabe angefragt. Bis zur Annahme bleibt das Ticket bei dir.',ephemeral=True);return
             if action in ('handoff_accept','handoff_decline'):
@@ -329,7 +376,7 @@ class StudioTickets:
                 if t['status'] not in ('closed','archived'):raise ValueError('Ticket zuerst schließen, damit das Transkript gespeichert wird')
                 if review_window_open(t):raise ValueError('Kunde hat noch 24 Stunden nach Abschluss Zeit für seine freiwillige Bewertung')
                 if action=='delete_prompt':
-                    view=discord.ui.View(timeout=None);view.add_item(discord.ui.Button(label='Endgültig löschen',style=discord.ButtonStyle.danger,custom_id=f'nova:ticket_delete_confirm:{tid}:{i.user.id}'))
+                    view=discord.ui.View(timeout=None);view.add_item(discord.ui.Button(label='Endgültig löschen',style=discord.ButtonStyle.danger,custom_id=f'll10:ticket_delete_confirm:{tid}:{i.user.id}'))
                     await i.followup.send('Ticketkanal dauerhaft löschen? Das gespeicherte Transkript bleibt erhalten.',view=view,ephemeral=True);return
                 if token!=str(i.user.id):raise ValueError('Bestätigung ist nicht für dich')
                 if t['status']=='closed' and not await self.db.patch('tickets',f'id=eq.{tid}&status=eq.closed',{'status':'archived'}):raise ValueError('Ticket gleichzeitig geändert')
