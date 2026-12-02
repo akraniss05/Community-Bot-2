@@ -1,4 +1,4 @@
-"""NovaLab security: unconditional honeypot cleanup, audit detection, owner-confirmed containment."""
+"""LiveryLab security: unconditional honeypot cleanup, audit detection, owner-confirmed containment."""
 import asyncio, json, logging
 from collections import defaultdict, deque
 from datetime import datetime, timezone, timedelta
@@ -11,7 +11,7 @@ from features import DANGEROUS_PERMISSIONS
 log=logging.getLogger('novalab')
 ALERT_CHANNEL=1576520890395398164
 PANEL_ID=1576526327144779862
-PANEL=json.loads("{\"content\":\"\",\"embeds\":[{\"title\":\"🍯 NOVALAB | SECURITY HONEYPOT\",\"description\":\"**GESCHÜTZTER SICHERHEITSKANAL**\\nDieser Kanal dient ausschließlich der Erkennung von Spam und verdächtigen Aktivitäten. Bitte schreibe hier nichts.\",\"color\":3477852,\"fields\":[{\"name\":\"🛡️ Aktiver Schutz\",\"value\":\"Nachrichten werden automatisch gelöscht – unabhängig von der Rolle. Auch Klicks auf den Sicherheitsbutton werden protokolliert.\",\"inline\":false},{\"name\":\"✅ Du möchtest auf den Server?\",\"value\":\"Verifiziere dich im <#1576520828546191381>. Falls du schon verifiziert bist, nutze den normalen Support.\",\"inline\":false}],\"footer\":{\"text\":\"NOVALAB STUDIOS • Security System\"},\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/honeypot.png\"}}],\"buttons\":[{\"label\":\"Sicherheitshinweis\",\"emoji\":\"🛡️\",\"action\":\"honeypot\",\"target\":\"1576520827451605216\",\"style\":2}],\"selects\":[]}")
+PANEL=json.loads("{\"content\":\"\",\"embeds\":[{\"title\":\"🍯 LIVERYLAB | SECURITY HONEYPOT\",\"description\":\"**GESCHÜTZTER SICHERHEITSKANAL**\\nDieser Kanal dient ausschließlich der Erkennung von Spam und verdächtigen Aktivitäten. Bitte schreibe hier nichts.\",\"color\":3477852,\"fields\":[{\"name\":\"🛡️ Aktiver Schutz\",\"value\":\"Nachrichten werden automatisch gelöscht – unabhängig von der Rolle. Auch Klicks auf den Sicherheitsbutton werden protokolliert.\",\"inline\":false},{\"name\":\"✅ Du möchtest auf den Server?\",\"value\":\"Verifiziere dich im <#1576520828546191381>. Falls du schon verifiziert bist, nutze den normalen Support.\",\"inline\":false}],\"footer\":{\"text\":\"LIVERYLAB STUDIOS • Security System\"},\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/honeypot.png\"}}],\"buttons\":[{\"label\":\"Sicherheitshinweis\",\"emoji\":\"🛡️\",\"action\":\"honeypot\",\"target\":\"1576520827451605216\",\"style\":2}],\"selects\":[]}")
 CRITICAL={'channel_delete','role_delete','kick','ban','member_prune','webhook_create','webhook_delete','bot_add','guild_update','channel_create','role_create'}
 ELEVATED=('administrator','manage_guild','manage_roles','manage_channels','ban_members','kick_members','manage_webhooks')
 def privileged_permissions(p):
@@ -132,7 +132,7 @@ class StudioSecurity:
             embed.add_field(name='Auslöser',value='Neue Administratorberechtigung' if urgent else f'{len(q)} kritische Aktionen in {window} Sekunden',inline=False)
             embed.add_field(name='Aktivitäten',value='\n'.join(f'• {x[1]}' for x in list(q)[-10:]),inline=False)
             embed.add_field(name='Reaktion',value='Nur der Serverinhaber kann nach Prüfung gefährliche Rollen des Auslösers entziehen. Kein automatischer Bann.',inline=False)
-            embed.set_footer(text=f'NovaLab Security • Audit {entry.id}')
+            embed.set_footer(text=f'LiveryLab Security • Audit {entry.id}')
             view=discord.ui.View(timeout=None)
             if actor not in (entry.guild.owner_id,self.user.id):
                 view.add_item(discord.ui.Button(label='Notfall: Rechte entziehen',style=discord.ButtonStyle.danger,custom_id=f'nova:security_contain:{actor}:{entry.id}'))
@@ -152,7 +152,7 @@ class StudioSecurity:
         await self.security_alert_channel()
         actor_s,entry_s=target.split(':',1)
         actor,entry_id=int(actor_s),int(entry_s)
-        if actor in (i.guild.owner_id,self.user.id) or not i.message or i.message.author.id!=self.user.id or not any(e.footer.text==f'NovaLab Security • Audit {entry_id}' for e in i.message.embeds):raise ValueError('Ungültiger Sicherheitsalarm')
+        if actor in (i.guild.owner_id,self.user.id) or not i.message or i.message.author.id!=self.user.id or not any(e.footer.text in (f'LiveryLab Security • Audit {entry_id}',f'NovaLab Security • Audit {entry_id}') for e in i.message.embeds):raise ValueError('Ungültiger Sicherheitsalarm')
         # Bind the target to the actual audited actor.
         entries=[e async for e in i.guild.audit_logs(limit=100,after=datetime.now(timezone.utc)-timedelta(minutes=15))]
         if not any(e.id==entry_id and e.user_id==actor for e in entries):raise ValueError('Alarm älter als 15 Minuten oder Audit-Eintrag nicht verfügbar')
@@ -175,7 +175,7 @@ class StudioSecurity:
                     if not removable:raise ValueError('Keine bestätigten Rollen mehr entziehbar')
                     # Store exact removed-role candidates before modifying the member.
                     await self.event_log('Anti-Nuke · Entzug bestätigt',{'actor_id':str(actor),'confirmed_by':str(j.user.id),'audit_entry_id':str(entry_id),'roles':[str(r.id) for r in removable]})
-                    await current.remove_roles(*removable,reason=f'NovaLab Anti-Nuke: durch Serverinhaber bestätigt; Audit {entry_id}')
+                    await current.remove_roles(*removable,reason=f'LiveryLab Anti-Nuke: durch Serverinhaber bestätigt; Audit {entry_id}')
                     fresh=await i.guild.fetch_member(actor)
                     removed=[r for r in removable if r not in fresh.roles]
                     await self.event_log('Anti-Nuke · Rechte entzogen',{'actor_id':str(actor),'roles':[str(r.id) for r in removed],'remaining_privileged':privileged_permissions(fresh.guild_permissions)})
