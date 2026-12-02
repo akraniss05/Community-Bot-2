@@ -10,7 +10,7 @@ class GermanOnlyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x.custom_id for x in view.walk_children() if getattr(x,'custom_id',None)],['nova:verify:1576442818262470857'])
         data={'preset_key':'services','embeds':[{'title':'BESTELLUNG'}],'buttons':[{'label':'Jetzt bestellen','action':'shop','target':'discord'}]}
         view=panel_layout(data)
-        self.assertEqual([x.custom_id for x in view.walk_children() if getattr(x,'custom_id',None)],['nova:shop:discord'])
+        self.assertEqual([x.custom_id for x in view.walk_children() if getattr(x,'custom_id',None)],['ll10:shop:discord'])
     async def test_legacy_language_ignored(self):
         from studio_store import order_layout
         t={'id':1,'user_id':'42','status':'open','metadata':{'language':'en','shop_order':{'source':'price_panel','product':'discord','package':'Discord-Server · Klein','price':'10 €'},'ticket_answers':[('Dein Wunsch','Klein und Groß')]}}
