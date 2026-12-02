@@ -106,6 +106,26 @@ def week_key(at=None):
 def next_weekly_number(previous,week):
     return int(previous.get('number',0))+1 if previous.get('week')==week else 1
 def shop_channel_name(number):return f'shop-bestellung-{int(number):03d}'
+TICKET_NAME_PREFIXES={
+    record_id(10):'support-allgemein',
+    record_id(11):'bestellung-discord-server',
+    record_id(12):'bestellung-discord-bot',
+    record_id(13):'bestellung-website',
+    record_id(14):'support-technik',
+    record_id(15):'bestellung-custom',
+    record_id(16):'support-beschwerde',
+    record_id(17):'support-partnerschaft',
+    record_id(71):'kunden-support',
+    '58e5a561-e3fc-4819-9c63-244193997694':'support-management',
+}
+def ticket_name_prefix(category):
+    return TICKET_NAME_PREFIXES.get(str(category),'support-sonstiges')
+def typed_ticket_name(prefix,number):
+    if prefix not in set(TICKET_NAME_PREFIXES.values())|{'support-sonstiges'}:raise ValueError('Ungültiger Ticketname')
+    return f'{prefix}-{int(number)}'
+def is_ticket_channel_name(name):
+    return str(name).startswith(('ticket-','shop-bestellung-','bestellung-','support-','kunden-support-')) and str(name).rsplit('-',1)[-1].isdigit()
+
 def date_value(value):
     try:return f"<t:{int(datetime.fromisoformat(value).timestamp())}:D>"
     except (ValueError,TypeError):return 'Noch nicht vereinbart'
@@ -142,6 +162,21 @@ def order_card(t):
     if answers:e.add_field(name=tr('Dein Wunsch',lang),value=discord.utils.escape_mentions(str(answers[0][1]))[:500],inline=False)
     return e
 class StudioStore:
+    async def reserve_ticket_channel_number(self,category):
+        prefix=ticket_name_prefix(category)
+        # Separate durable sequence per ticket kind, with compare-and-swap.
+        # Internal order numbers and the existing weekly order counter are unchanged.
+        for attempt in range(10):
+            r=await self.record(SETTINGS);d=r['data']
+            counters=dict(d.get('ticket_channel_counters_v1') or {})
+            number=int(counters.get(prefix,0))+1
+            existing={c.name for c in self.guild().text_channels}
+            while typed_ticket_name(prefix,number) in existing:number+=1
+            counters[prefix]=number
+            if await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{r['version']}",{'data':{**d,'ticket_channel_counters_v1':counters}}):
+                return prefix,number
+            await asyncio.sleep(.05*(attempt+1))
+        raise RuntimeError('Ticket-Kanalnummer konnte nicht reserviert werden')
     async def reserve_shop_number(self):
         # Called under store:admission lock; compare-and-swap also protects persisted counters.
         for attempt in range(5):
