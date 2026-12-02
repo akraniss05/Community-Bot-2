@@ -58,8 +58,22 @@ def queue_label(t):
     return f"Platz **#{o['developer_queue_position']}**" if o.get('developer_queue_position') else 'Wird berechnet'
 def customer_buttons(t):
     tid=t['id'];o=info(t)
-    label='Auftrag übernehmen' if t['status'] in ('open','claimed') and not o.get('developer_id') and not completed_order(t) else 'Auftrag bearbeiten'
-    return [discord.ui.Button(label=tr(label,ticket_lang(t)),emoji='🛠️',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:open')]
+    active=t['status'] in ('open','claimed') and not completed_order(t)
+    if not active:return []
+    if not o.get('developer_id'):
+        return [discord.ui.Button(label='Auftrag übernehmen',emoji='🛠️',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:open')]
+    can_finish=not custom_order(o) or (o.get('offer') or {}).get('state')=='accepted'
+    buttons=[]
+    if not can_finish:
+        buttons.append(discord.ui.Button(label='Angebot erstellen',emoji='💶',style=discord.ButtonStyle.primary,custom_id=f'll10:order_work:{tid}:offer'))
+    for label,emoji,action,style,disabled in [
+        ('Auftrag fertiggestellt','✅','ready',3,not can_finish or bool(o.get('ready_at')) or paid_order(t)),
+        ('Geld anfordern','💳','request',1,not o.get('ready_at') or bool(o.get('payment_requested_at')) or paid_order(t)),
+        ('Geld erhalten','💰','money',3,not o.get('payment_requested_at') or paid_order(t)),
+        ('Übergabe & Abschluss','📦','deliver',3,not paid_order(t)),
+        ('Ticket schließen','🔒','close',4,paid_order(t) and not completed_order(t))]:
+        buttons.append(discord.ui.Button(label=label,emoji=emoji,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{action}',disabled=disabled))
+    return buttons
 def overview_text(t,title):
     o=info(t);lang=ticket_lang(t);who=f"<@{t['user_id']}>" if t.get('user_id') else '—'
     username=discord.utils.escape_markdown(discord.utils.escape_mentions(str(o.get('customer_username') or '')))[:100]
@@ -72,7 +86,13 @@ def order_layout(t,ping=None):
     v=discord.ui.LayoutView(timeout=None)
     text=overview_text(t,'BESTELLUNG')
     if ping:text=ping+'\n'+text
-    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text),discord.ui.Separator(),discord.ui.ActionRow(*customer_buttons(t)),accent_colour=0x4936A8))
+    parts=[discord.ui.TextDisplay(text)]
+    buttons=customer_buttons(t)
+    if buttons:
+        parts.append(discord.ui.Separator())
+        parts.append(discord.ui.TextDisplay('-# Auftragsaktionen · nur zuständiges Team / Owner'))
+        for offset in range(0,len(buttons),2):parts.append(discord.ui.ActionRow(*buttons[offset:offset+2]))
+    v.add_item(discord.ui.Container(*parts,accent_colour=0x4936A8))
     return v
 def order_dm_layout(t,title,text):
     v=discord.ui.LayoutView(timeout=None)
@@ -320,10 +340,16 @@ class StudioStore:
         for label,target,style,disabled in [('Als erledigt markieren','ready',3,locked or not can_finish or bool(o.get('ready_at'))),('Geld erhalten','money',3,not o.get('ready_at') or paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Übergabe abgeschlossen','deliver',3,not paid_order(t) or completed_order(t) or t['status'] not in ('open','claimed')),('Ticket schließen','close',4,t['status'] not in ('open','claimed'))]:
             view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{target}',disabled=disabled))
         await i.followup.send(embed=discord.Embed(title='🛠️ Bestellung verwalten',description=f"**{order_number(t)}**\n{displayed_price(t)}",color=0x4936A8),view=localize_view(view,lang),ephemeral=True)
-    async def order_payment_request(self,i,method):
-        await self.check_price_admin(i);t=await self.store_ticket(i,admin=True)
+    async def order_payment_request(self,i,method,*,ticket_id=None):
+        if ticket_id is None:
+            await self.check_price_admin(i);t=await self.store_ticket(i,admin=True)
+        else:
+            t=await self.interaction_ticket(i,ticket_id)
+            if not is_shop_ticket(t):raise ValueError('Keine Bestellung')
         async with self.locks.setdefault(f"ticket-action:{t['id']}",asyncio.Lock()):
-            t=await self.store_ticket(i,admin=True);o=dict(info(t))
+            t=await self.interaction_ticket(i,t['id']);o=dict(info(t))
+            actor=await self.guild().fetch_member(i.user.id)
+            if not await self.developer_member(actor) or (str(actor.id)==str(t['user_id']) and actor.id!=self.guild().owner_id) or (not await self.ticket_admin(actor) and str(actor.id)!=str(o.get('developer_id'))):raise ValueError('Nur zuständiger Developer oder Administration')
             if t['status'] not in ('open','claimed') or completed_order(t) or paid_order(t) or o.get('payment_requested_at'):raise ValueError('Keine neue Zahlungsaufforderung möglich')
             if progress(t)!=100 or not o.get('ready_at'):raise ValueError('Erst nach Fertigstellung und Vorschau zulässig')
             agreed_price(o)
