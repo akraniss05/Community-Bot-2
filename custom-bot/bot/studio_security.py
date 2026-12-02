@@ -47,15 +47,22 @@ class StudioSecurity:
     async def studio_security_setup(self):
         if self.guild_id!=GUILD or getattr(self,'_security_panel_ready',False):return
         r=await self.record(record_id(36),'panels');d=r['data']
-        if str(d.get('channel_id'))!=str(HONEYPOT) or not d.get('message_id'):raise ValueError('Honeypot-Panel nicht eindeutig')
+        if str(d.get('channel_id'))!=str(HONEYPOT):raise ValueError('Honeypot-Kanal nicht eindeutig')
         c=await self.channel(str(HONEYPOT))
         if not isinstance(c,discord.TextChannel) or not c.permissions_for(c.guild.me).manage_messages:raise ValueError('Honeypot benötigt Nachrichten verwalten')
         await self.security_alert_channel()
-        msg=await c.fetch_message(int(d['message_id']))
-        if msg.author.id!=self.user.id:raise ValueError('Honeypot-Panel gehört einem anderen Bot')
         new={**d,**PANEL}
         new['embeds']=[{k:v for k,v in e.items() if k not in ('image','footer')} for e in new['embeds']]
-        await self.edit_panel(msg,new)
+        msg=None
+        if d.get('message_id'):
+            try:msg=await c.fetch_message(int(d['message_id']))
+            except discord.NotFound:pass
+        if msg is not None:
+            if msg.author.id!=self.user.id:raise ValueError('Honeypot-Panel gehört einem anderen Bot')
+            await self.edit_panel(msg,new)
+        else:
+            msg=await c.send(**self.message(new))
+        new['message_id']=str(msg.id)
         if new!=d and not await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':new}):raise RuntimeError('Honeypot gleichzeitig geändert')
         self._security_panel_id=msg.id
         self._security_panel_ready=True
@@ -66,9 +73,7 @@ class StudioSecurity:
     async def studio_honeypot_message(self,m):
         if not self.security_enabled('honeypot') or m.channel.id!=HONEYPOT:return False
         # The single canonical security panel is the only retained message.
-        if m.author.id==self.user.id:
-            r=await self.record(record_id(36),'panels')
-            if str(m.id)==str(r['data'].get('message_id')) or m.flags.components_v2:return True
+        if m.author.id==self.user.id:return True
         deleted=False
         try:
             await m.delete();deleted=True
