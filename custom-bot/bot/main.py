@@ -113,14 +113,19 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if not d.get('enabled'): return
         try:
             c=await self.channel(d['channel_id'])
-            await c.send(**self.message(d,member))
+            kwargs=self.message(d,member)
+            kwargs['allowed_mentions']=discord.AllowedMentions.none()
+            sent=await c.send(**kwargs)
+            await self.event_log('Willkommensnachricht gesendet' if kind=='welcome' else 'Abschiedsnachricht gesendet',{'user_id':str(member.id),'channel_id':str(c.id),'message_id':str(sent.id)})
             if kind=='welcome':
                 for id in ([] if self.guild_id==GUILD else d.get('role_ids',[])):
                     if self.guild_id==GUILD and privileged_role(id,self.config):continue
                     role=member.guild.get_role(snowflake(id))
                     if safe_role(role,member.guild,self.config.get('security',{}).get('protected_roles',[])): await member.add_roles(role,reason='NovaLab Autorolle')
                 if d.get('dm'): await member.send(variables(d['dm'],member))
-        except Exception: log.exception('Willkommensnachricht fehlgeschlagen')
+        except Exception as exc:
+            log.exception('Mitgliedsnachricht fehlgeschlagen: %s',kind)
+            await self.event_log('Bot-Fehler · Mitgliedsnachricht',{'user_id':str(member.id),'channel_id':str(d.get('channel_id','')),'module':kind,'error_type':type(exc).__name__})
     async def event_log(self,name,data):
         d=self.config.get('security',{})
         if not d.get('logging_enabled'): return
@@ -147,10 +152,20 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             except Exception:
                 log.exception('Direkter Raid-Alarm fehlgeschlagen')
                 await self.event_log('Möglicher Raid',detail)
-    async def on_member_remove(self,m):
-        if m.guild.id!=self.guild_id:return
+    async def on_raw_member_remove(self,payload):
+        if payload.guild_id!=self.guild_id:return
+        g=self.get_guild(payload.guild_id)
+        if g is None:return
+        # The bot intentionally disables member caching. Raw removal always fires.
+        # A bare User has no guild or joined_at; adapt it for the shared templates.
+        from types import SimpleNamespace
+        u=payload.user
+        m=u if isinstance(u,discord.Member) else SimpleNamespace(
+            id=u.id,mention=u.mention,name=u.name,display_name=u.display_name,
+            display_avatar=u.display_avatar,created_at=u.created_at,joined_at=None,guild=g)
         self.team_dirty()
-        await self.welcome(m,'goodbye');await self.event_log('Mitglied verlassen',{'user_id':str(m.id)})
+        await self.welcome(m,'goodbye')
+        await self.event_log('Mitglied verlassen',{'user_id':str(m.id)})
         try:await self.dashboard_apply(set(),check={str(m.id)})
         except Exception:log.exception('Dashboard-Zugang nicht entfernt')
     async def on_member_update(self,before,after):
@@ -201,7 +216,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 except Exception as e:
                     log.exception('Aktion fehlgeschlagen')
                     await self.db.patch('actions',f"id=eq.{a['id']}",{'status':'failed','result':str(e)[:500],'finished_at':datetime.now(timezone.utc).isoformat()})
-            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V10.8-separated-customer-support','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
+            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V10.9-member-messages','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
             try:
                 with open('/tmp/novalab-heartbeat','w',encoding='utf-8') as heartbeat_file:heartbeat_file.write(datetime.now(timezone.utc).isoformat())
             except OSError:log.exception('Lokaler Healthcheck konnte nicht aktualisiert werden')
