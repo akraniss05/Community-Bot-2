@@ -356,17 +356,41 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         now=asyncio.get_running_loop().time()
         if now-getattr(self,'last_stats',-1e9)<max(300,int(d.get('interval',600))): return
         self.last_stats=now
-        tickets=await self.fetch_all('tickets','select=id,status&order=id')
-        rows=await self.fetch_all('records','kind=in.(customers,orders)&select=id,kind,data&order=id')
-        reviews=await self.fetch_all('public_reviews','select=id,stars&order=id')
-        applications=await self.fetch_all('application_sessions','select=id,status&order=id')
-        g=await self.fetch_guild(self.guild_id,with_counts=True)
-        values={'members':g.approximate_member_count if g.approximate_member_count is not None else self.guild().member_count,'online':g.approximate_presence_count,'open_tickets':sum(t['status'] in ('open','claimed') for t in tickets),'closed_tickets':sum(t['status'] in ('closed','archived') for t in tickets),'customers':sum(r['kind']=='customers' for r in rows),'completed_orders':sum(r['kind']=='orders' and r['data'].get('status')=='Abgeschlossen' for r in rows),'reviews':len(reviews),'rating':f"{sum(r['stars'] for r in reviews)/len(reviews):.1f}/5" if reviews else '0','open_applications':sum(a['status'] in ('submitted','question','interview') for a in applications)}
+        metrics={spec['metric'] for spec in d.get('channels',[])}
+        values={}
+        if metrics & {'members','online'}:
+            try:
+                g=await self.fetch_guild(self.guild_id,with_counts=True)
+                values['members']=g.approximate_member_count if g.approximate_member_count is not None else self.guild().member_count
+                values['online']=g.approximate_presence_count
+            except Exception:
+                log.exception('Discord-Statistik nicht verfügbar')
+                values['members']=self.guild().member_count
+        if metrics & {'reviews','rating'}:
+            try:
+                reviews=await self.fetch_all('public_reviews','select=id,stars&order=id')
+                values['reviews']=len(reviews)
+                values['rating']=f"{sum(r['stars'] for r in reviews)/len(reviews):.1f}/5" if reviews else '0'
+            except Exception:log.exception('Bewertungsstatistik nicht verfügbar')
+        if metrics & {'open_tickets','closed_tickets'}:
+            tickets=await self.fetch_all('tickets','select=id,status&order=id')
+            values.update(open_tickets=sum(t['status'] in ('open','claimed') for t in tickets),closed_tickets=sum(t['status'] in ('closed','archived') for t in tickets))
+        if metrics & {'customers','completed_orders'}:
+            rows=await self.fetch_all('records','kind=in.(customers,orders)&select=id,kind,data&order=id')
+            values.update(customers=sum(r['kind']=='customers' for r in rows),completed_orders=sum(r['kind']=='orders' and r['data'].get('status')=='Abgeschlossen' for r in rows))
+        if 'open_applications' in metrics:
+            rows=await self.fetch_all('application_sessions','select=id,status&order=id')
+            values['open_applications']=sum(a['status'] in ('submitted','question','interview') for a in rows)
         for spec in d.get('channels',[]):
-            if spec['metric'] not in values or values[spec['metric']] is None: continue
+            if values.get(spec['metric']) is None:continue
             name=str(spec['name']).replace('{value}',str(values[spec['metric']]))[:100]
-            c=await self.channel(spec['channel_id'])
-            if c.name!=name: await c.edit(name=name,reason='NovaLab Statistik');await asyncio.sleep(2)
+            try:
+                c=await self.channel(spec['channel_id'])
+                if not isinstance(c,(discord.VoiceChannel,discord.StageChannel)):continue
+                if c.name!=name:
+                    await c.edit(name=name,reason='LiveryLab Statistik')
+                    await asyncio.sleep(2)
+            except Exception:log.exception('Statistikkanal %s konnte nicht aktualisiert werden',spec['channel_id'])
     async def scheduled_messages(self):
         rows=await self.db.get('records','kind=in.(announcements,news)&data->>schedule_state=eq.scheduled&order=updated_at&limit=100')
         for r in rows:
@@ -454,9 +478,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if package:order_product(id,package)
         r=await self.record(id,'ticket_categories');d=r['data']
         if d.get('enabled',True) is False: raise ValueError('Kategorie geschlossen')
-        required=d.get('required_role_id')
-        if required and not any(str(role.id)==str(required) for role in i.user.roles):
-            raise ValueError('Dieser Support ist ausschließlich für Kunden. Bitte nutze den allgemeinen Support.')
+        await self.check_ticket_customer(i,d)
         lock=self.locks.setdefault(f'ticket:{i.user.id}',asyncio.Lock())
         async with lock:
             # Serialize creation per user, without restricting their number of tickets.
@@ -508,10 +530,19 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 await i.followup.send(f'Ticket erstellt: {channel.mention}. Die Begrüßung konnte nicht vollständig gesendet werden.',ephemeral=True);return ticket
             await i.followup.send('Ticket erstellt: '+channel.mention,ephemeral=True)
             return ticket
+    async def check_ticket_customer(self,i,d):
+        required=d.get('required_role_id')
+        if not required:return
+        if not i.guild or i.guild.id!=self.guild_id or i.user.bot:raise ValueError('Falscher Server')
+        member=await i.guild.fetch_member(i.user.id)
+        if member.id in (self.owner_id,i.guild.owner_id) or any(str(role.id)==str(required) for role in member.roles):return
+        if self.guild_id==GUILD and str(required)=='1576442814911225967' and await self.store_orders(uid=member.id):return
+        raise ValueError('Kunden-Support ist für Kunden mit einer Bestellung. Bitte nutze den allgemeinen Support.')
     async def ticket_form(self,i,id,package=None):
         if self.guild_id==GUILD and bool(id in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY))!=bool(package):raise ValueError('Bestellungen sind nur über das Preis- & Leistungs-Panel möglich')
         r=await self.record(id,'ticket_categories');questions=r['data'].get('questions',[])
         if not r['data'].get('enabled',True):raise ValueError('Ticketkategorie ist noch nicht freigeschaltet')
+        await self.check_ticket_customer(i,r['data'])
         prefix=[('Gewählte Leistung',package['label']),('Preis',package['price'])] if package else []
         if package:questions=[]  # Shop tickets must never open a text modal.
         if not questions:
