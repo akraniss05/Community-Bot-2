@@ -186,13 +186,40 @@ class StudioStore:
             if str(i.user.id)!=str(info(t).get('developer_id')):raise ValueError('Keine Berechtigung für diese Bestellung')
             if not await self.developer_member(member) or not (await self.channel(t['channel_id'])).permissions_for(member).view_channel:raise ValueError('Keine aktuelle Entwicklerberechtigung')
         return t
-    async def order_notify(self,t,text):
+    async def order_notify(self,t,text,*,final=False):
+        # Intermediate changes stay on the order card and in the ticket.
+        if not final or not is_shop_ticket(t) or not completed_order(t):return
+        tid=int(t['id'])
+        rows=await self.db.get('tickets',f'id=eq.{tid}&limit=1')
+        if not rows:return
+        current=rows[0]
+        if not completed_order(current) or str(current['user_id'])!=str(t['user_id']):return
+        meta=dict(current['metadata']);order=dict(info(current))
+        if order.get('completion_dm_state'):return
+        # Reserve one final notification before sending; do not duplicate on retries.
+        order['completion_dm_state']='sending';meta['shop_order']=order
+        changed=await self.db.patch('tickets',f'id=eq.{tid}&metadata->shop_order->>completion_dm_state=is.null',{'metadata':meta})
+        if not changed:return
         try:
-            u=await self.fetch_user(int(t['user_id']))
-            lang='de'
-            current={**t,'metadata':{**t['metadata'],'language':lang}}
-            await u.send(view=order_dm_layout(current,'BESTELLUPDATE',text),allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:log.info('Bestell-DM nicht zustellbar: %s',t['id'])
+            u=await self.fetch_user(int(current['user_id']))
+            msg=await u.send(view=order_dm_layout({**current,'metadata':meta},'BESTELLUNG ABGESCHLOSSEN',text),allowed_mentions=discord.AllowedMentions.none())
+            state='sent'
+        except discord.HTTPException:
+            log.info('Abschluss-DM nicht zustellbar: %s',tid)
+            state='failed'
+        except Exception:
+            log.exception('Abschluss-DM Versand unklar: %s',tid)
+            state='uncertain'
+        try:
+            rows=await self.db.get('tickets',f'id=eq.{tid}&limit=1')
+            if rows:
+                fresh=dict(rows[0]['metadata']);o=dict(fresh['shop_order'])
+                o['completion_dm_state']=state
+                if state=='sent':o['completion_dm_message_id']=str(msg.id)
+                fresh['shop_order']=o
+                await self.db.patch('tickets',f'id=eq.{tid}&metadata->shop_order->>completion_dm_state=eq.sending',{'metadata':fresh})
+            await self.event_log('Bestellung · Abschluss-DM',{'ticket_id':tid,'status':state})
+        except Exception:log.exception('Abschluss-DM Status konnte nicht gespeichert werden')
     async def order_update(self,t,o):
         meta={**t['metadata'],'shop_order':o}
         if not await self.db.patch('tickets',f"id=eq.{t['id']}&status=eq.{t['status']}",{'metadata':meta}):raise ValueError('Bestellung gleichzeitig geändert')
