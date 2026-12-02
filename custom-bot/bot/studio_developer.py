@@ -120,7 +120,9 @@ class StudioDeveloper:
                 try:
                     t=(await self.db.get('tickets',f"id=eq.{row['id']}&limit=1"))[0];o=info(t);meta=t['metadata']
                     if t['status'] not in ('open','claimed') or not completed_order(t):continue
-                    if not meta.get('ticket_review') and not meta.get('review_skipped') and now()<datetime.fromisoformat(o['completed_at'])+timedelta(hours=24):continue
+                    review=meta.get('ticket_review') or {}
+                    if review and review.get('state') not in ('published','reset'):continue
+                    if not review and not meta.get('review_skipped') and now()<datetime.fromisoformat(o['completed_at'])+timedelta(hours=24):continue
                     await self._ticket_action(t['id'],'close',None,'Automatisch nach Bestellabschluss / Bewertung')
                 except Exception:log.exception('Automatische Bestellschließung ausstehend')
     async def shop_review_skip(self,i,tid):
