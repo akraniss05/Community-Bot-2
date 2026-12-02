@@ -51,9 +51,9 @@ def roster_color_pages(groups,roles):
     return pages or [[(0x64748B,'Aktuell sind keine Teammitglieder eingetragen.')]]
 def roster_view(blocks,part,total,member_count=0):
     v=discord.ui.LayoutView(timeout=None)
-    v.add_item(discord.ui.Container(discord.ui.TextDisplay(f'## 👥 NOVALAB | TEAM MEMBERS\n**Unser Team auf einen Blick.**\n-# {member_count} gelistete Mitglieder · nur besetzte Ränge'),accent_colour=0x8B5CF6))
+    v.add_item(discord.ui.Container(discord.ui.TextDisplay(f'## 👥 LIVERYLAB | TEAM\n**Die Menschen hinter LiveryLab Studios.**\n-# {member_count} Teammitglieder · automatisch aktualisiert'),accent_colour=0x8B5CF6))
     for color,text in blocks:v.add_item(discord.ui.Container(discord.ui.TextDisplay(text),accent_colour=color))
-    v.add_item(discord.ui.Container(discord.ui.TextDisplay(f'-# NovaLab Studios • Teamliste {part}/{total} • automatisch aktualisiert'),accent_colour=0x4936A8))
+    if total>1:v.add_item(discord.ui.TextDisplay(f'-# Seite {part}/{total}'))
     return v
 class StudioTeam:
     def team_dirty(self):
@@ -134,7 +134,7 @@ class StudioTeam:
                 except Exception:log.exception('Bewerbungsrolle noch nicht vergeben: %s',s['id'])
     async def studio_team_channel(self):
         g=self.guild();settings=await self.record(SETTINGS);d=settings['data']
-        channels=await g.fetch_channels();parent=next((c for c in channels if c.id==INFO_CATEGORY and isinstance(c,discord.CategoryChannel)),None)
+        channels=list(g.channels);parent=next((c for c in channels if c.id==INFO_CATEGORY and isinstance(c,discord.CategoryChannel)),None)
         if not parent:raise ValueError('Informationskategorie fehlt')
         saved=d.get('team_channel_id')
         c=next((c for c in channels if str(c.id)==str(saved)),None) if saved else None
@@ -147,7 +147,11 @@ class StudioTeam:
         ow={g.default_role:discord.PermissionOverwrite(view_channel=False,send_messages=False),member:discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False,add_reactions=False,create_public_threads=False,create_private_threads=False,send_messages_in_threads=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,manage_messages=True)}
         if not c:c=await g.create_text_channel(TEAM_CHANNEL,category=parent,overwrites=ow,topic='NovaLab Studios – automatisch aktualisierte Teamliste',reason='NovaLab Teamliste')
         if not isinstance(c,discord.TextChannel) or c.category_id!=INFO_CATEGORY:raise ValueError('Teamliste liegt im falschen Bereich')
-        if c.permissions_for(g.default_role).view_channel or not c.permissions_for(member).view_channel or c.permissions_for(member).send_messages:raise ValueError('Teamliste benötigt verifizierten Nur-Lese-Zugriff')
+        for role,changes in ((g.default_role,{'view_channel':False,'send_messages':False}),(member,{'view_channel':True,'read_message_history':True,'send_messages':False}),(g.me,{'view_channel':True,'send_messages':True,'read_message_history':True})):
+            perms=c.overwrites_for(role)
+            if any(getattr(perms,k)!=v for k,v in changes.items()):
+                for k,v in changes.items():setattr(perms,k,v)
+                await c.set_permissions(role,overwrite=perms,reason='LiveryLab Teamliste')
         if c.name=='teammitglieder' and str(c.id)==str(saved) and c.topic=='NovaLab Studios – automatisch aktualisierte Teamliste':
             c=await c.edit(name=TEAM_CHANNEL,reason='NovaLab einheitliche Kanalnamen')
         if str(c.id)!=str(saved):
@@ -175,11 +179,11 @@ class StudioTeam:
                 for mid in ids:
                     try:msg=await c.fetch_message(int(mid))
                     except discord.NotFound:continue
-                    if msg.author.id==self.user.id and any(getattr(x,'content','').startswith('## 👥 NOVALAB | TEAM MEMBERS') for comp in msg.components for x in getattr(comp,'children',[])):known.append(msg)
+                    if msg.author.id==self.user.id and any(getattr(x,'content','').startswith(('## 👥 NOVALAB | TEAM MEMBERS','## 👥 LIVERYLAB | TEAM')) for comp in msg.components for x in getattr(comp,'children',[])):known.append(msg)
                 # History recovery is only needed after startup or missing tracked messages.
                 recover=getattr(self,'_studio_team_signature',None) is None or len(known)!=len(ids)
                 async for msg in c.history(limit=100 if recover else 0):
-                    if msg.author.id==self.user.id and any(getattr(x,'content','').startswith('## 👥 NOVALAB | TEAM MEMBERS') for comp in msg.components for x in getattr(comp,'children',[])):known.append(msg)
+                    if msg.author.id==self.user.id and any(getattr(x,'content','').startswith(('## 👥 NOVALAB | TEAM MEMBERS','## 👥 LIVERYLAB | TEAM')) for comp in msg.components for x in getattr(comp,'children',[])):known.append(msg)
                 known=list({msg.id:msg for msg in known}.values())
                 known.sort(key=lambda msg:msg.id)
                 if signature==getattr(self,'_studio_team_signature',None) and len(known)==len(pages) and [str(x.id) for x in known]==ids:
