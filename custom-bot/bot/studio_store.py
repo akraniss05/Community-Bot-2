@@ -337,7 +337,7 @@ class StudioStore:
             t=await self.store_ticket(i,nummer)
             if str(t['user_id'])!=str(i.user.id):raise ValueError('Nur eigene Bestellungen')
             if support:
-                await self.open_ticket(i,record_id(10),[('Bestellreferenz',order_number(t)),('Anliegen','Support / Reklamation / Verbesserung zur bestehenden Bestellung')]);return
+                await self.open_ticket(i,record_id(71),[('Bestellreferenz',order_number(t)),('Anliegen','Support / Reklamation / Verbesserung zur bestehenden Bestellung')]);return
             await i.followup.send(embed=order_card({**t,'metadata':{**t['metadata'],'language':lang}}),ephemeral=True);return
         rows=await self.store_orders(uid=i.user.id)
         text='\n'.join(f"**{order_number(t)}** · {info(t)['package']}\n{stage(t)} · {displayed_price(t)}" for t in rows[-15:][::-1])
