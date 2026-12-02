@@ -112,27 +112,28 @@ class TicketChannelNamingTests(unittest.TestCase):
 
 
 class CustomerSupportTests(unittest.IsolatedAsyncioTestCase):
-    def test_order_number(self):
-        from studio_store import parse_support_order_number
-        for value in ('NOVA-0025','nova-0025','25',' 0025 '):
-            self.assertEqual(parse_support_order_number(value),25)
-        for value in ('','0','NOVA-abc','25&user_id=neq.1','NOVA--2'):
-            with self.assertRaises(ValueError):parse_support_order_number(value)
+    def test_customer_number(self):
+        from studio_store import parse_support_customer_number
+        for value in ('1495533972585709659',' 1495533972585709659 ','LL-00025'):
+            self.assertEqual(parse_support_customer_number(value),value.strip())
+        for value in ('','0','NOVA-0025','25','25&user_id=neq.1'):
+            with self.assertRaises(ValueError):parse_support_customer_number(value)
 
-    async def test_order_ownership_and_issue(self):
+    async def test_customer_ownership_and_issue(self):
         from studio_store import StudioStore
         from studio_launch import GUILD
         from types import SimpleNamespace as S
         from unittest.mock import AsyncMock
-        row={'id':25,'user_id':'123','status':'archived','channel_id':'456','metadata':{'shop_order':{'source':'price_panel','product':'bot','package':'Bot Klein','completed_at':'2026-12-02T10:00:00Z'}}}
-        obj=S(guild_id=GUILD,db=S(get=AsyncMock(return_value=[row])))
-        i=S(guild_id=GUILD,user=S(id=123,bot=False))
-        order,issue=await StudioStore.validate_customer_support(obj,i,'NOVA-0025','Mein Bot startet nicht.')
-        self.assertEqual(order['id'],25)
+        uid='1495533972585709659'
+        row={'id':25,'user_id':uid,'status':'archived','channel_id':'456','metadata':{'shop_order':{'source':'price_panel','product':'bot','package':'Bot Klein','completed_at':'2026-12-02T10:00:00Z'}}}
+        obj=S(guild_id=GUILD,store_orders=AsyncMock(return_value=[row,{**row,'id':26}]))
+        i=S(guild_id=GUILD,user=S(id=int(uid),bot=False))
+        orders,issue=await StudioStore.validate_customer_support(obj,i,uid,'Mein Bot startet nicht.')
+        self.assertEqual([o['id'] for o in orders],[25,26])
         self.assertEqual(issue,'Mein Bot startet nicht.')
-        obj.db.get.assert_awaited_once_with('tickets','id=eq.25&user_id=eq.123&limit=1')
-        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,'NOVA-0025','   ')
-        obj.db.get.return_value=[{**row,'user_id':'999'}]
-        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,'NOVA-0025','Mein Bot startet nicht.')
-        obj.db.get.return_value=[]
-        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,'NOVA-0025','Mein Bot startet nicht.')
+        obj.store_orders.assert_awaited_once_with(uid=int(uid))
+        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,uid,'   ')
+        obj.store_orders.return_value=[{**row,'user_id':'999999999999999999'}]
+        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,uid,'Mein Bot startet nicht.')
+        obj.store_orders.return_value=[]
+        with self.assertRaises(ValueError):await StudioStore.validate_customer_support(obj,i,uid,'Mein Bot startet nicht.')
