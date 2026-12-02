@@ -1,6 +1,6 @@
 """LiveryLab Store-Center: Kundennummern, Löschen aus dem Dashboard und die Dashboard-Zugangsrolle.
 
-- Jede Bestellung erhält die stabile Kundennummer ihres Käufers (LL-00001 …), vergeben atomar in der Datenbank.
+- Jede Bestellung erhält die stabile Discord-ID ihres Käufers als Kundennummer; frühere LL-Nummern bleiben erhalten.
 - Nur der Owner kann abgeschlossene oder stornierte Bestellungen aus dem Dashboard löschen (weich, Transkript bleibt).
 - Der Bot erstellt die rechtefreie Rolle „Dashboard“ (Admin) und „Dashboard *“ (Owner); nur Mitglieder mit dieser Rolle (und der Owner)
   dürfen das Dashboard nutzen. Die Mitgliederliste wird nach Rollenänderungen und regelmäßig synchronisiert.
@@ -33,13 +33,9 @@ def deleted(t):
 class StudioStoreCenter:
     # ---------- Kundennummern ----------
     async def store_customer_number(self,user_id):
-        try:
-            n=await self.db.rpc('assign_customer_number',{'p_user':str(int(user_id))})
-            n=n[0] if isinstance(n,list) else n
-            return n if isinstance(n,str) and CUSTOMER_NUMBER.match(n) else None
-        except Exception:
-            # Bestellung nie an der Nummernvergabe scheitern lassen; der Abgleich vergibt sie nachträglich.
-            log.exception('Kundennummer wird nachträglich vergeben');return None
+        # The store uses the Discord ID shown on its order cards as customer number.
+        # Avoid calling the absent assign_customer_number RPC on every order.
+        return str(int(user_id))
     async def store_customer_backfill(self):
         rows=await self.db.get('tickets','metadata->shop_order->>source=eq.price_panel&metadata->shop_order->>customer_number=is.null&select=id,user_id,status,metadata&order=id&limit=50') or []
         for t in rows:
