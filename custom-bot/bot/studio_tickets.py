@@ -223,11 +223,10 @@ class StudioTickets:
     async def studio_ticket_v10_sync(self):
         if self.guild_id!=GUILD:return
         # Refresh existing support control cards once per process; preserve ticket content.
-        if not getattr(self,'_ticket_v10_ready',False):
+        if not getattr(self,'_ticket_v101_ready',False):
             rows=await self.fetch_all('tickets','status=in.(open,claimed)&channel_id=not.is.null&order=id')
             failed=False
             for row in rows:
-                if is_shop_ticket(row):continue
                 try:
                     async with self.locks.setdefault(f"ticket-action:{row['id']}",asyncio.Lock()):
                         current=await self.db.get('tickets',f"id=eq.{row['id']}&limit=1")
