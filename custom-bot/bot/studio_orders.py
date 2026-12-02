@@ -51,7 +51,7 @@ class StudioOrders:
             # Bind confirmation to current price/offer, not merely the ticket ID.
             stamp=payment_stamp(order,amount,i.user.id)
             confirm_action='payment_finish_confirm' if finish else 'payment_confirm'
-            view.add_item(discord.ui.Button(label='Zahlung & Übergabe bestätigen' if finish else 'Gewinn bestätigen' if order.get('giveaway_id') else 'Zahlung bestätigen',style=discord.ButtonStyle.success,custom_id=f"nova:ticket_{confirm_action}:{t['id']}:{stamp}"))
+            view.add_item(discord.ui.Button(label='Zahlung & Übergabe bestätigen' if finish else 'Gewinn bestätigen' if order.get('giveaway_id') else 'Zahlung bestätigen',style=discord.ButtonStyle.success,custom_id=f"ll10:ticket_{confirm_action}:{t['id']}:{stamp}"))
             if finish:
                 await i.followup.send(f'**{euros(amount)}** tatsächlich erhalten (oder kostenloser Gewinn) und die vereinbarte Leistung vollständig übergeben? Nur dann bestätigen. Danach erhält der Kunde die freiwillige Bewertung und das Ticket wird automatisch geschlossen.',view=view,ephemeral=True);return
             await i.followup.send('Kostenlosen Giveaway-Gewinn bestätigen? Es wird kein Zahlungseingang behauptet und keine Kundenrolle vergeben.' if order.get('giveaway_id') else f'Wurden **{euros(amount)}** tatsächlich bezahlt? Nur nach Prüfung des Zahlungseingangs bestätigen. Die Kundenrolle folgt erst mit dem Kaufabschluss.',view=view,ephemeral=True);return
@@ -64,7 +64,7 @@ class StudioOrders:
         meta['shop_order']=order
         if not await self.db.patch('tickets',f"id=eq.{t['id']}&status=eq.{t['status']}&metadata->shop_order->>payment_confirmed_at=is.null",{'metadata':meta}):raise ValueError('Zahlung wurde gleichzeitig bearbeitet')
         current={**t,'metadata':meta}
-        await self.event_log('Bestellung · Bestätigung',{'ticket_id':t['id'],'owner':str(i.user.id),'amount_cents':amount,'method':order.get('payment_method'),'giveaway':bool(order.get('giveaway_id'))})
+        await self.event_log('Bestellung · Zahlung bestätigt',{'ticket_id':t['id'],'owner':str(i.user.id),'amount_cents':amount,'method':order.get('payment_method'),'giveaway':bool(order.get('giveaway_id'))})
         await self.order_notify(current,('Kostenloser Gewinn bestätigt.' if order.get('giveaway_id') else f'Dein Zahlungseingang von {euros(amount)} wurde durch den Owner bestätigt.'))
         try:await self.grant_customer_role(current)
         except Exception:log.exception('Kundenrolle wird erneut versucht')
@@ -86,8 +86,11 @@ class StudioOrders:
         g=self.guild();role=next((r for r in await g.fetch_roles() if r.id==CUSTOMER),None)
         if not safe_role(role,g,()) or role.permissions.value!=0:raise ValueError('Kundenrolle fehlt oder besitzt unerwartete Serverrechte')
         # A customer badge must never expose private channels.
-        for c in await g.fetch_channels():
-            if c.overwrites_for(role).view_channel is True:raise ValueError('Kundenrolle besitzt eigene Kanalzugriffsrechte')
+        for c in g.channels:
+            if c.overwrites_for(role).view_channel is True:
+                # The existing customer-support panel is intentionally accessible to customers.
+                if c.id==1576706835258548294 and isinstance(c,discord.TextChannel):continue
+                raise ValueError('Kundenrolle besitzt unerwartete Kanalzugriffsrechte')
         try:member=await g.fetch_member(int(t['user_id']))
         except discord.NotFound:return
         if member.bot:raise ValueError('Bots erhalten keine Kundenrolle')
