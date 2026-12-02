@@ -4,7 +4,7 @@ from core import validate_panel
 from studio_launch import GUILD, record_id
 
 PANEL_KEYS={'tickets','applications','rules','services','roles','honeypot','verify','portfolio'}
-PANEL_IDS=(30,31,33,34,35,36,50,51)
+PANEL_IDS=(30,34,72,31,33,35,36,50,51)
 
 def panel_layout(data,personal=False):
     validate_panel(data)
@@ -26,12 +26,14 @@ def panel_layout(data,personal=False):
             for b in data.get('buttons',[]):
                 common={'label':'Verify' if data.get('preset_key')=='verify' and b['action']=='verify' else b['label'],'emoji':b.get('emoji') or None}
                 if b['action']=='link':item=discord.ui.Button(**common,url=b['url'])
-                else:item=discord.ui.Button(**common,custom_id=f"nova:{b['action']}:{b['target']}",style=discord.ButtonStyle(int(b.get('style',1))))
+                else:
+                    prefix='ll10' if b['action'] in ('ticket','shop') else 'nova'
+                    item=discord.ui.Button(**common,custom_id=f"{prefix}:{b['action']}:{b['target']}",style=discord.ButtonStyle(int(b.get('style',1))))
                 buttons.append(item)
             for i in range(0,len(buttons),2):children.append(discord.ui.ActionRow(*buttons[i:i+2]))
             for i,s in enumerate(data.get('selects',[])):
                 options=[discord.SelectOption(label=o['label'],value=o['action']+':'+o['target'],description=o.get('description') or None,emoji=o.get('emoji') or None) for o in s['options']]
-                children.append(discord.ui.ActionRow(discord.ui.Select(custom_id=f'nova:select:{i}',placeholder=s.get('placeholder') or 'Bitte auswählen',options=options)))
+                children.append(discord.ui.ActionRow(discord.ui.Select(custom_id=f'{"ll10" if any(o["action"]=="ticket" for o in s["options"]) else "nova"}:select:{i}',placeholder=s.get('placeholder') or 'Bitte auswählen',options=options)))
         if children:view.add_item(discord.ui.Container(*children,accent_colour=int(e.get('color',0x4936A8))))
     if view.total_children_count>40 or view.content_length()>4000:raise ValueError('Components-V2-Panel überschreitet Discord-Limit')
     return view
