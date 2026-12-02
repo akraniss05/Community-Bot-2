@@ -32,12 +32,6 @@ def panel_layout(data,personal=False):
             for i,s in enumerate(data.get('selects',[])):
                 options=[discord.SelectOption(label=o['label'],value=o['action']+':'+o['target'],description=o.get('description') or None,emoji=o.get('emoji') or None) for o in s['options']]
                 children.append(discord.ui.ActionRow(discord.ui.Select(custom_id=f'nova:select:{i}',placeholder=s.get('placeholder') or 'Bitte auswählen',options=options)))
-        url=e.get('image',{}).get('url')
-        if url:children.append(discord.ui.MediaGallery(discord.MediaGalleryItem(media=url)))
-        footer=e.get('footer',{}).get('text')
-        if footer:
-            children.append(discord.ui.Separator())
-            children.append(discord.ui.TextDisplay('-# '+footer))
         if children:view.add_item(discord.ui.Container(*children,accent_colour=int(e.get('color',0x4936A8))))
     if view.total_children_count>40 or view.content_length()>4000:raise ValueError('Components-V2-Panel überschreitet Discord-Limit')
     return view
@@ -58,8 +52,22 @@ class StudioPanelLayout:
         for n in PANEL_IDS:
             if n in done:continue
             r=await self.record(record_id(n),'panels');d=r['data']
-            if d.get('retired') or not d.get('message_id') or not d.get('channel_id'):continue
-            c=await self.channel(d['channel_id']);msg=await c.fetch_message(int(d['message_id']))
+            if not d.get('message_id') or not d.get('channel_id'):continue
+            if d.get('retired'):
+                if not d.get('remove_message'):continue
+                try:
+                    c=await self.channel(d['channel_id'])
+                    msg=await c.fetch_message(int(d['message_id']))
+                    if msg.author.id!=self.user.id:raise ValueError('Fremde Nachricht wird nicht gelöscht')
+                    await msg.delete()
+                except discord.NotFound:pass
+                await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':{k:v for k,v in d.items() if k not in ('message_id','remove_message')}})
+                done.add(n)
+                continue
+            c=await self.channel(d['channel_id'])
+            try:msg=await c.fetch_message(int(d['message_id']))
+            except discord.NotFound:
+                continue
             if msg.author.id!=self.user.id:raise ValueError('Fremde Nachricht wird nicht bearbeitet')
             await self.edit_panel(msg,d)
             done.add(n)
