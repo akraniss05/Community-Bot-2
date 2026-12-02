@@ -120,6 +120,7 @@ class StudioLaunch:
         msg=await c.send(content=f'<@{customer.id}>',embed=localize_embed(embed,ticket_lang(t)),view=localize_view(view,ticket_lang(t)),allowed_mentions=discord.AllowedMentions(users=[customer],roles=False,everyone=False))
         meta['review_prompt_id']=str(msg.id)
         await self.db.patch('tickets',f"id=eq.{t['id']}",{'metadata':meta})
+        await self.event_log('Bewertungsanfrage gesendet',{'ticket_id':t['id'],'user_id':str(t['user_id']),'message_id':str(msg.id)})
     async def ticket_review_retry(self):
         if self.guild_id!=GUILD:return
         rows=await self.db.get('tickets','status=in.(open,claimed,closed)&metadata->shop_order->>completed_at=not.is.null&metadata->>review_prompt_id=is.null&metadata->>ticket_review=is.null&limit=20')
@@ -153,6 +154,7 @@ class StudioLaunch:
                     meta['ticket_review']={'stars':stars,'feedback':feedback.value.strip(),'consent':True,'public_feedback':True,'state':'pending'}
                     changed=await self.db.patch('tickets',f"id=eq.{tid}&status=eq.{current['status']}&metadata->>ticket_review=is.null",{'metadata':meta})
                     if not changed:raise ValueError('Ticket wurde gleichzeitig verändert')
+                    await self.event_log('Bewertung eingereicht',{'ticket_id':tid,'user_id':str(interaction.user.id),'stars':stars})
                     await interaction.followup.send(tr('Danke! Deine Sterne und dein Review werden anonym im Bewertungskanal veröffentlicht.',lang),ephemeral=True)
                 except Exception as e:
                     await interaction.followup.send(str(e)[:300],ephemeral=True);return
