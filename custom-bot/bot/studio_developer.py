@@ -50,7 +50,7 @@ class StudioDeveloper:
         if not is_shop_ticket(t) or not await self.store_developer(member,t):raise ValueError('Nur Developer oder Administration')
         o=info(t);admin=await self.ticket_admin(member);mine=str(o.get('developer_id'))==str(member.id)
         view=discord.ui.View(timeout=None);active=t['status'] in ('open','claimed') and not completed_order(t)
-        for label,target,style,disabled in [('Auftrag übernehmen','take',1,not active or bool(o.get('developer_id'))),('Fortschritt & Status','edit',1,not active or not (mine or admin) or bool(o.get('payment_requested_at'))),('Als erledigt markieren','ready',3,not active or not (mine or admin) or bool(o.get('payment_requested_at'))),('Geld erhalten','money',3,not active or not (mine or admin) or not o.get('payment_requested_at') or paid_order(t)),('Übergabe abgeschlossen','deliver',3,not active or not (mine or admin) or not paid_order(t)),('Ticket schließen','close',4,not active or not (mine or admin))]:
+        for label,target,style,disabled in [('Auftrag übernehmen','take',1,not active or bool(o.get('developer_id'))),('Geld anfordern','request',1,not active or not (mine or admin) or not o.get('ready_at') or bool(o.get('payment_requested_at'))),('Als erledigt markieren','ready',3,not active or not (mine or admin) or bool(o.get('payment_requested_at'))),('Geld erhalten','money',3,not active or not (mine or admin) or not o.get('payment_requested_at') or paid_order(t)),('Übergabe abgeschlossen','deliver',3,not active or not (mine or admin) or not paid_order(t)),('Ticket schließen','close',4,not active or not (mine or admin))]:
             view.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle(style),custom_id=f'll10:order_dev:{tid}:{target}',disabled=disabled))
         await i.followup.send(embed=discord.Embed(title='🧑‍💻 DEVELOPER WORKSPACE',description=f"**{order_number(t)}**\n\n{stage(t)} · **{progress(t)} %**\n\nWarteschlange: **{o.get('developer_queue_position') or '—'}**\n\nAngebot: /offer · Zahlungsaufforderung: /payment",color=0x6366F1),view=view,ephemeral=True)
     async def shop_dev_action(self,i,target):
@@ -63,6 +63,7 @@ class StudioDeveloper:
                 t=await self.interaction_ticket(i,tid);o=dict(info(t))
                 if t['status'] not in ('open','claimed') or completed_order(t) or o.get('developer_id'):raise ValueError('Auftrag bereits vergeben oder geschlossen')
                 o.update(developer_id=str(member.id),developer_assigned_at=now().isoformat());await self.order_update(t,o)
+                await self.event_log('Bestellung · Entwickler zugewiesen',{'ticket_id':tid,'actor_id':str(member.id),'developer_id':str(member.id)})
             await self.studio_developer_queue_sync()
             current=(await self.db.get('tickets',f'id=eq.{tid}&limit=1'))[0]
             await self.order_notify(current,'Ein Developer hat deinen Auftrag übernommen.')
@@ -81,17 +82,21 @@ class StudioDeveloper:
                 except Exception as e:await j.followup.send(str(e)[:400],ephemeral=True)
             modal.on_submit=submit;await i.response.send_modal(modal);return
         if action=='ready':
-            await i.response.defer(ephemeral=True);await self.order_progress(i,100,'Entwicklung abgeschlossen. Die Vorschau und Abnahme können beginnen.','ready');return
+            await i.response.defer(ephemeral=True);await self.order_progress(i,100,'Entwicklung abgeschlossen. Die Vorschau und Abnahme können beginnen.','ready',ticket_id=tid);return
+        if action=='request':
+            await i.response.defer(ephemeral=True)
+            await self.order_payment_request(i,'Gift Card',ticket_id=tid);return
         if action=='money':
-            if await self.is_owner_member(member):await self.ticket_special(i,'payment_finish',str(tid));return
+            if await self.is_owner_member(member):await self.ticket_special(i,'payment',str(tid));return
             await i.response.defer(ephemeral=True)
             async with self.locks.setdefault(f'ticket-action:{tid}',asyncio.Lock()):
                 current=await self.interaction_ticket(i,tid);o=dict(info(current))
-                if completed_order(current) or paid_order(current) or not o.get('ready_at') or current['status'] not in ('open','claimed') or str(o.get('developer_id'))!=str(member.id) and not await self.ticket_admin(member):raise ValueError('Keine Zahlungsbestätigung möglich')
+                if completed_order(current) or paid_order(current) or not o.get('payment_requested_at') or not o.get('ready_at') or current['status'] not in ('open','claimed') or str(o.get('developer_id'))!=str(member.id) and not await self.ticket_admin(member):raise ValueError('Keine Zahlungsbestätigung möglich')
                 if o.get('payment_check_requested'):raise ValueError('Owner wurde bereits informiert')
-                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Geld erhalten – Owner bestätigen',style=discord.ButtonStyle.success,custom_id=f'll10:ticket_payment_finish:{tid}'))
-                await (await self.channel(current['channel_id'])).send(content=f'<@{self.guild().owner_id}>',embed=discord.Embed(title='💳 Zahlung prüfen',description='Developer meldet einen Zahlungseingang. Nur der Owner darf Zahlung und vollständige Übergabe bestätigen. Danach wird der Review angefordert.',color=0xF59E0B),view=v,allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=self.guild().owner_id)],roles=False,everyone=False))
+                v=discord.ui.View(timeout=None);v.add_item(discord.ui.Button(label='Geld erhalten – Owner bestätigen',style=discord.ButtonStyle.success,custom_id=f'll10:ticket_payment:{tid}'))
+                await (await self.channel(current['channel_id'])).send(content=f'<@{self.guild().owner_id}>',embed=discord.Embed(title='💳 Zahlung prüfen',description='Developer meldet einen Zahlungseingang. Nur der Owner darf den Zahlungseingang bestätigen. Die Übergabe wird danach separat abgeschlossen.',color=0xF59E0B),view=v,allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=self.guild().owner_id)],roles=False,everyone=False))
                 o['payment_check_requested']=now().isoformat();await self.order_update(current,o)
+                await self.event_log('Bestellung · Zahlungsprüfung angefragt',{'ticket_id':tid,'actor_id':str(member.id),'status':'ausstehend'})
             await i.followup.send(tr('Owner wurde zur Zahlungsprüfung aufgefordert.','de'),ephemeral=True);return
         if action=='deliver':await self.ticket_special(i,'complete',str(tid));return
         if action in ('close','close_confirm'):
@@ -125,4 +130,5 @@ class StudioDeveloper:
             if str(i.user.id)!=str(t['user_id']) or not completed_order(t):raise ValueError('Nur der Kunde')
             if t['metadata'].get('ticket_review'):raise ValueError('Bewertung bereits abgegeben')
             if not await self.db.patch('tickets',f"id=eq.{int(tid)}",{'metadata':{**t['metadata'],'review_skipped':True}}):raise ValueError('Bestellung geändert')
+        await self.event_log('Bewertung übersprungen',{'ticket_id':int(tid),'user_id':str(i.user.id)})
         await i.followup.send(tr('Bewertung übersprungen. Dein Ticket wird automatisch geschlossen.','de'),ephemeral=True)
