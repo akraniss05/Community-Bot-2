@@ -454,6 +454,9 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if package:order_product(id,package)
         r=await self.record(id,'ticket_categories');d=r['data']
         if d.get('enabled',True) is False: raise ValueError('Kategorie geschlossen')
+        required=d.get('required_role_id')
+        if required and not any(str(role.id)==str(required) for role in i.user.roles):
+            raise ValueError('Dieser Support ist ausschließlich für Kunden. Bitte nutze den allgemeinen Support.')
         lock=self.locks.setdefault(f'ticket:{i.user.id}',asyncio.Lock())
         async with lock:
             # Serialize creation per user, without restricting their number of tickets.
