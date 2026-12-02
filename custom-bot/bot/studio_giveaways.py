@@ -48,7 +48,7 @@ def code_for(rid,uid):
 def giveaway_card(r,preview=False):
     d=r['data'];state=d['state'];view=discord.ui.LayoutView(timeout=None)
     start=int(time_value(d['start_at']).timestamp());end=int(time_value(d['end_at']).timestamp())
-    lines=['## 🎁 '+d['title'],'**NOVALAB GIVEAWAY**',d['description'],f"**🏆 Gewinn**\n{PRIZES[d['prize']]} — kostenlos",f"**Teilnehmer:** {len(d.get('entrants',[]))}  •  **Max. Gewinner:** {d['winner_count']}"]
+    lines=['## 🎁 '+d['title'],'**LIVERYLAB GIVEAWAY**',d['description'],f"**🏆 Gewinn**\n{PRIZES[d['prize']]} — kostenlos",f"**Teilnehmer:** {len(d.get('entrants',[]))}  •  **Max. Gewinner:** {d['winner_count']}"]
     if state=='ended':
         winners=list(d.get('winners',{}))
         lines.append('**Auslosung abgeschlossen**\n'+(' · '.join(f'<@{u}>' for u in winners) if winners else 'Keine Teilnehmer.'))
@@ -62,7 +62,7 @@ def giveaway_card(r,preview=False):
     if state not in ('ended','cancelled'):
         parts.append(discord.ui.ActionRow(discord.ui.Button(label=d['entry_label'],emoji='🎉',style=discord.ButtonStyle.primary,custom_id=f"nova:giveaway_entry:{r['id']}",disabled=preview)))
     if d.get('banner'):parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(media=d['banner'])))
-    parts.extend([discord.ui.Separator(),discord.ui.TextDisplay('-# NovaLab Studios • Giveaway '+r['id'])])
+    parts.extend([discord.ui.Separator(),discord.ui.TextDisplay('-# LiveryLab Studios • Giveaway '+r['id'])])
     view.add_item(discord.ui.Container(*parts,accent_colour=d['color']))
     if view.content_length()>4000:raise ValueError('Giveaway-Text zu lang')
     return view
@@ -71,11 +71,11 @@ def announcement_card(r,preview=False):
     children=[discord.ui.TextDisplay('## 📢 '+d['title']+'\n\n'+d['description'])]
     if d.get('url'):children.append(discord.ui.ActionRow(discord.ui.Button(label=d['link_label'],url=d['url'])))
     if d.get('banner'):children.append(discord.ui.MediaGallery(discord.MediaGalleryItem(media=d['banner'])))
-    children.extend([discord.ui.Separator(),discord.ui.TextDisplay('-# NovaLab Studios • Announcement '+r['id'])])
+    children.extend([discord.ui.Separator(),discord.ui.TextDisplay('-# LiveryLab Studios • Announcement '+r['id'])])
     view.add_item(discord.ui.Container(*children,accent_colour=d['color']))
     return view
 def marker(r):
-    return 'NovaLab Studios • '+('Giveaway ' if r['data']['type']==GIVEAWAY else 'Announcement ')+r['id']
+    return 'LiveryLab Studios • '+('Giveaway ' if r['data']['type']==GIVEAWAY else 'Announcement ')+r['id']
 def message_matches(msg,bot_id,tag):
     if msg.author.id!=bot_id:return False
     def visit(items):
@@ -143,10 +143,10 @@ class StudioGiveaways:
         if d.get('message_id'):
             try:m=await c.fetch_message(int(d['message_id']))
             except discord.NotFound:raise ValueError('Veröffentlichte Nachricht wurde gelöscht')
-            if not message_matches(m,self.user.id,marker(r)):raise ValueError('Fremde Kampagnennachricht')
+            if not (message_matches(m,self.user.id,marker(r)) or message_matches(m,self.user.id,marker(r).replace('LiveryLab','NovaLab'))):raise ValueError('Fremde Kampagnennachricht')
             return m
         async for m in c.history(limit=100):
-            if message_matches(m,self.user.id,marker(r)):return m
+            if (message_matches(m,self.user.id,marker(r)) or message_matches(m,self.user.id,marker(r).replace('LiveryLab','NovaLab'))):return m
         return None
     async def publish_campaign(self,r):
         d=r['data'];c=await self.campaign_channel(d['channel_id'])
@@ -168,7 +168,7 @@ class StudioGiveaways:
         async with self.locks.setdefault('campaign:'+id,asyncio.Lock()):
             r=await self.campaign_record(id,GIVEAWAY);d=r['data']
             if d['state']!='active' or now()>=time_value(d['end_at']):raise ValueError('Giveaway ist nicht mehr offen')
-            if str(i.channel_id)!=d['channel_id'] or not i.message or str(i.message.id)!=d['message_id'] or not message_matches(i.message,self.user.id,marker(r)):raise ValueError('Bitte die aktuelle Giveaway-Nachricht verwenden')
+            if str(i.channel_id)!=d['channel_id'] or not i.message or str(i.message.id)!=d['message_id'] or not (message_matches(i.message,self.user.id,marker(r)) or message_matches(i.message,self.user.id,marker(r).replace('LiveryLab','NovaLab'))):raise ValueError('Bitte die aktuelle Giveaway-Nachricht verwenden')
             member=await self.guild().fetch_member(i.user.id);roles={str(x.id) for x in member.roles}
             if str(MEMBER) not in roles and not member.guild_permissions.administrator:raise ValueError('Bitte zuerst verifizieren')
             uid=str(i.user.id);entries=list(dict.fromkeys(d.get('entrants',[])))
@@ -198,7 +198,7 @@ class StudioGiveaways:
             try:
                 member=await self.guild().fetch_member(int(uid))
                 lang='de'
-                message=f"🎉 Du hast **{PRIZES[d['prize']]}** bei NovaLab gewonnen!\nDein persönlicher Code: `{w['code']}`\nNutze `/redeem` auf dem NovaLab-Server. Dein Gewinn kostet 0 €."
+                message=f"🎉 Du hast **{PRIZES[d['prize']]}** bei LiveryLab gewonnen!\nDein persönlicher Code: `{w['code']}`\nNutze `/redeem` auf dem LiveryLab-Server. Dein Gewinn kostet 0 €."
                 await member.send(message,allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:pass  # Code remains retrievable via /redeem, even with DMs disabled.
             w['notified']=True
@@ -225,7 +225,7 @@ class StudioGiveaways:
                         self._campaign_last_refresh=last
                         if (now()-last.get(r['id'],datetime.min.replace(tzinfo=timezone.utc))).total_seconds()>120:
                             await self.refresh_giveaway(r);last[r['id']]=now()
-                except Exception:log.exception('NovaLab Kampagne %s konnte nicht synchronisiert werden',item['id'])
+                except Exception:log.exception('LiveryLab Kampagne %s konnte nicht synchronisiert werden',item['id'])
     async def list_campaigns(self,i):
         await self.check_price_admin(i)
         rows=await self.db.get('records',f"kind=eq.modules&data->>type=in.({GIVEAWAY},{ANNOUNCEMENT})&order=created_at.desc&limit=20")
@@ -240,7 +240,7 @@ class StudioGiveaways:
             if d['type']==GIVEAWAY and d.get('message_id'):await self.refresh_giveaway(r)
         await i.followup.send('Kampagne abgebrochen.',ephemeral=True)
     async def redeem_gift(self,i,code):
-        if i.guild_id!=GUILD or i.user.bot:raise ValueError('Nur auf dem NovaLab-Server verfügbar')
+        if i.guild_id!=GUILD or i.user.bot:raise ValueError('Nur auf dem LiveryLab-Server verfügbar')
         uid=str(i.user.id);lang='de'
         # Exact JSON key existence, scoped to this winner; no public lookup of other codes.
         rows=await self.fetch_all('records',f"kind=eq.modules&data->>type=eq.{GIVEAWAY}&data->>state=eq.ended&order=id")
