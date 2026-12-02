@@ -33,7 +33,7 @@ from features import safe_role, render_variables, due, next_schedule, normalize_
 load_dotenv()
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 log=logging.getLogger('novalab')
-MODULE_INTERVALS={"studio_customer_lookup_setup":300,"dashboard_role_setup":300,"store_customer_backfill":120,"tempvoice_cleanup":300,"automod_sync":60,"ticket_channel_cleanup":120,"studio_shop_panel_sync":300,"studio_community_setup":300,"studio_ticket_setup":300,"studio_shop_refresh":300,"studio_panel_layout_sync":120,"studio_verify_setup":300,"studio_roles_setup":300,"studio_order_finalize":60,"studio_shop_summary_worker":60,"studio_shop_card_migrate":120,"studio_developer_queue_sync":60,"shop_auto_close":20,"studio_security_setup":60,"studio_audit_poll":0,"studio_campaign_worker":0,"studio_team_setup":300,"studio_application_role_retry":60,"studio_team_refresh":0,"studio_log_setup":300,"studio_log_audit_poll":0,"studio_log_flush":0,"store_channel_setup":300,"store_catalog":120,"store_log_worker":60,"store_reminders":300,"studio_cleanup":300,"ticket_review_retry":20,"ticket_review_publish":20,"studio_review_reset_cleanup":60,"studio_public_stats":120,"update_inventory":60,"update_stats":30,"review_requests":60,"scheduled_messages":0,"finish_polls":0,"update_activity":60,"ticket_reminders":60}
+MODULE_INTERVALS={"studio_branding_sync":300,"studio_customer_lookup_setup":300,"dashboard_role_setup":300,"store_customer_backfill":120,"tempvoice_cleanup":300,"automod_sync":60,"ticket_channel_cleanup":120,"studio_shop_panel_sync":300,"studio_community_setup":300,"studio_ticket_setup":300,"studio_shop_refresh":300,"studio_panel_layout_sync":120,"studio_verify_setup":300,"studio_roles_setup":300,"studio_order_finalize":60,"studio_shop_summary_worker":60,"studio_shop_card_migrate":120,"studio_developer_queue_sync":60,"shop_auto_close":20,"studio_security_setup":60,"studio_audit_poll":0,"studio_campaign_worker":0,"studio_team_setup":300,"studio_application_role_retry":60,"studio_team_refresh":0,"studio_log_setup":300,"studio_log_audit_poll":0,"studio_log_flush":0,"store_channel_setup":300,"store_catalog":120,"store_log_worker":60,"store_reminders":300,"studio_cleanup":300,"ticket_review_retry":20,"ticket_review_publish":20,"studio_review_reset_cleanup":60,"studio_public_stats":120,"update_inventory":60,"update_stats":30,"review_requests":60,"scheduled_messages":0,"finish_polls":0,"update_activity":60,"ticket_reminders":60}
 
 class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, StudioStoreMarketing, StudioStoreChannels, StudioStore, StudioTeam, StudioGiveaways, StudioSecurity, StudioRoles, StudioOrders, StudioVerify, StudioPanelLayout, StudioCommunity, StudioPricing, StudioTickets,StudioShop,StudioLaunch,commands.Bot):
     def __init__(self):
@@ -46,7 +46,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
     async def setup_hook(self):
         expected_bot=snowflake(os.getenv('DISCORD_APPLICATION_ID','1576424112480321596'))
         if not self.user or self.user.id!=expected_bot:
-            raise RuntimeError('Falscher Discord-Bot: NovaLab Studio Bot erwartet. Host-Token und DISCORD_APPLICATION_ID prüfen.')
+            raise RuntimeError('Falscher Discord-Bot: LiveryLab Studio Bot erwartet. Host-Token und DISCORD_APPLICATION_ID prüfen.')
         await self.db.start()
         installation=await self.db.get('installation','select=*')
         if not installation or int(installation[0]['guild_id'])!=self.guild_id or int(installation[0]['owner_discord_id'])!=self.owner_id: raise RuntimeError('Installation und Host-IDs stimmen nicht überein')
@@ -68,7 +68,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
     async def on_ready(self):
         for g in self.guilds:
             if g.id!=self.guild_id: await g.leave()
-        log.info('NovaLab verbunden | Ticket-System V9.7 | Bot-ID %s',self.user.id)
+        log.info('LiveryLab verbunden | Ticket-System V9.7 | Bot-ID %s',self.user.id)
     async def record(self,id,kind=None):
         rows=await self.db.get('records',f'id=eq.{quote(str(id))}&limit=1')
         if not rows or kind and rows[0]['kind']!=kind: raise ValueError('Datensatz nicht gefunden')
@@ -121,7 +121,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 for id in ([] if self.guild_id==GUILD else d.get('role_ids',[])):
                     if self.guild_id==GUILD and privileged_role(id,self.config):continue
                     role=member.guild.get_role(snowflake(id))
-                    if safe_role(role,member.guild,self.config.get('security',{}).get('protected_roles',[])): await member.add_roles(role,reason='NovaLab Autorolle')
+                    if safe_role(role,member.guild,self.config.get('security',{}).get('protected_roles',[])): await member.add_roles(role,reason='LiveryLab Autorolle')
                 if d.get('dm'): await member.send(variables(d['dm'],member))
         except Exception as exc:
             log.exception('Mitgliedsnachricht fehlgeschlagen: %s',kind)
@@ -147,7 +147,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             detail={'count':len(self.join_times),'window':window}
             try:
                 c=await self.security_alert_channel() if self.guild_id==GUILD else await self.private_alert_channel(d['alert_channel_id'])
-                await c.send(embed=discord.Embed(title='NovaLab · Möglicher Raid',description=f'{detail["count"]} Beitritte in {window} Sekunden. Bitte manuell prüfen.',color=0xD7263D),allowed_mentions=discord.AllowedMentions.none())
+                await c.send(embed=discord.Embed(title='LiveryLab · Möglicher Raid',description=f'{detail["count"]} Beitritte in {window} Sekunden. Bitte manuell prüfen.',color=0xD7263D),allowed_mentions=discord.AllowedMentions.none())
                 await self.log_event('Möglicher Raid',detail,discord_already=True)
             except Exception:
                 log.exception('Direkter Raid-Alarm fehlgeschlagen')
@@ -187,8 +187,8 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 role=g.get_role(snowflake(d['role_id']))
                 if self.guild_id==GUILD and privileged_role(d['role_id'],self.config):continue
                 if member.bot or not safe_role(role,g,self.config.get('security',{}).get('protected_roles',[])):continue
-                if add:await member.add_roles(role,reason='NovaLab Reaction Role')
-                elif d.get('remove_on_unreact',True):await member.remove_roles(role,reason='NovaLab Reaction Role')
+                if add:await member.add_roles(role,reason='LiveryLab Reaction Role')
+                elif d.get('remove_on_unreact',True):await member.remove_roles(role,reason='LiveryLab Reaction Role')
             except Exception:log.exception('Reaction Role fehlgeschlagen')
     async def on_raw_reaction_add(self,payload):await self.reaction_role(payload,True)
     async def on_raw_reaction_remove(self,payload):await self.reaction_role(payload,False)
@@ -216,11 +216,11 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 except Exception as e:
                     log.exception('Aktion fehlgeschlagen')
                     await self.db.patch('actions',f"id=eq.{a['id']}",{'status':'failed','result':str(e)[:500],'finished_at':datetime.now(timezone.utc).isoformat()})
-            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V11.0-store-review-audit','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
+            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V11.1-liverylab-branding','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
             try:
                 with open('/tmp/novalab-heartbeat','w',encoding='utf-8') as heartbeat_file:heartbeat_file.write(datetime.now(timezone.utc).isoformat())
             except OSError:log.exception('Lokaler Healthcheck konnte nicht aktualisiert werden')
-            for operation in (self.studio_customer_lookup_setup,self.studio_closed_ticket_cleanup,self.studio_ticket_name_sync,self.studio_ticket_v10_sync,self.ticket_channel_cleanup,self.studio_shop_panel_sync,self.studio_community_setup,self.studio_ticket_setup,self.studio_shop_refresh,self.studio_panel_layout_sync,self.studio_verify_setup,self.studio_roles_setup,self.studio_order_finalize,self.studio_shop_summary_worker,self.studio_shop_card_migrate,self.studio_developer_queue_sync,self.shop_auto_close,self.studio_security_setup,self.studio_audit_poll,self.studio_campaign_worker,self.studio_team_setup,self.studio_application_role_retry,self.studio_team_refresh,self.studio_log_setup,self.studio_log_audit_poll,self.studio_log_flush,self.store_channel_setup,self.store_catalog,self.store_log_worker,self.store_reminders,self.studio_cleanup,self.ticket_review_retry,self.ticket_review_publish,self.studio_review_reset_cleanup,self.studio_public_stats,self.update_inventory,self.update_stats,self.review_requests,self.scheduled_messages,self.finish_polls,self.update_activity,self.ticket_reminders,self.tempvoice_cleanup,self.automod_sync,self.dashboard_role_setup,self.store_customer_backfill):
+            for operation in (self.studio_branding_sync,self.studio_customer_lookup_setup,self.studio_closed_ticket_cleanup,self.studio_ticket_name_sync,self.studio_ticket_v10_sync,self.ticket_channel_cleanup,self.studio_shop_panel_sync,self.studio_community_setup,self.studio_ticket_setup,self.studio_shop_refresh,self.studio_panel_layout_sync,self.studio_verify_setup,self.studio_roles_setup,self.studio_order_finalize,self.studio_shop_summary_worker,self.studio_shop_card_migrate,self.studio_developer_queue_sync,self.shop_auto_close,self.studio_security_setup,self.studio_audit_poll,self.studio_campaign_worker,self.studio_team_setup,self.studio_application_role_retry,self.studio_team_refresh,self.studio_log_setup,self.studio_log_audit_poll,self.studio_log_flush,self.store_channel_setup,self.store_catalog,self.store_log_worker,self.store_reminders,self.studio_cleanup,self.ticket_review_retry,self.ticket_review_publish,self.studio_review_reset_cleanup,self.studio_public_stats,self.update_inventory,self.update_stats,self.review_requests,self.scheduled_messages,self.finish_polls,self.update_activity,self.ticket_reminders,self.tempvoice_cleanup,self.automod_sync,self.dashboard_role_setup,self.store_customer_backfill):
                 name=operation.__name__
                 # Critical paths run every worker tick; maintenance is deliberately less frequent.
                 interval=MODULE_INTERVALS.get(name,60)
@@ -341,12 +341,12 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             return 'Konfiguration wiederhergestellt'
         if act=='moderate':
             if p.get('type')=='unban':
-                await self.guild().unban(discord.Object(id=snowflake(p['user_id'])),reason=str(p.get('reason','NovaLab Moderation'))[:512])
+                await self.guild().unban(discord.Object(id=snowflake(p['user_id'])),reason=str(p.get('reason','LiveryLab Moderation'))[:512])
                 await self.event_log('Entbannung',{'user_id':str(p['user_id']),'actor':str(a['actor']),'reason':str(p.get('reason',''))[:512]});return 'Entbannt'
             m=await self.guild().fetch_member(snowflake(p['user_id']))
             protected=set(map(str,self.config.get('security',{}).get('protected_roles',[])))
             if m.id in (self.owner_id,self.guild().owner_id) or self.access_level_for(m)=='owner' or m.top_role>=self.guild().me.top_role or any(str(r.id) in protected for r in m.roles): raise ValueError('Geschütztes Mitglied')
-            reason=p.get('reason','NovaLab Moderation')[:512]
+            reason=p.get('reason','LiveryLab Moderation')[:512]
             if p['type']=='timeout':
                 from datetime import timedelta
                 await m.timeout(timedelta(minutes=min(40320,max(1,int(p.get('minutes',10))))),reason=reason)
@@ -373,7 +373,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if len(batch)<500:return output
         raise RuntimeError(f'{table}: Statistiklimit erreicht; keine unvollständigen Zahlen veröffentlichen')
     async def update_activity(self):
-        value=str(self.config.get('settings',{}).get('activity','NovaLab Business'))[:128]
+        value=str(self.config.get('settings',{}).get('activity','LiveryLab Business'))[:128]
         if self.active_activity!=value:
             await self.change_presence(activity=discord.Game(value) if value else None)
             self.active_activity=value
@@ -583,7 +583,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 if not updated:raise RuntimeError('Ticketreservierung wurde geändert')
             except Exception:
                 if channel:
-                    try:await channel.delete(reason='NovaLab Einrichtung fehlgeschlagen')
+                    try:await channel.delete(reason='LiveryLab Einrichtung fehlgeschlagen')
                     except Exception:log.exception('Neu erstellter Ticketkanal muss manuell geprüft werden')
                 await self.db.patch('tickets',f"id=eq.{row['id']}&status=eq.opening",{'status':'archived','close_reason':'Erstellung fehlgeschlagen'})
                 raise
@@ -655,7 +655,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             elif op=='rename':
                 import re
                 if not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,89}',val):raise ValueError('Kanalname: 2–90 Kleinbuchstaben, Zahlen oder Bindestriche')
-                await c.edit(name=val,reason='NovaLab Ticketverwaltung')
+                await c.edit(name=val,reason='LiveryLab Ticketverwaltung')
             elif op=='forward':
                 if t['status']!='open':raise ValueError('Geclaimte Tickets zuerst durch den aktuellen Bearbeiter freigeben oder bestätigt übergeben')
                 target=await self.record(val,'ticket_categories');cfg=target['data']
@@ -673,12 +673,12 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                     overwrites[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
                 # Replace the ACL, do not synchronize with potentially public category permissions.
                 old_overwrites=c.overwrites;old_parent=c.category
-                await c.edit(category=parent,overwrites=overwrites,sync_permissions=False,reason='NovaLab private Weiterleitung')
+                await c.edit(category=parent,overwrites=overwrites,sync_permissions=False,reason='LiveryLab private Weiterleitung')
                 try:
                     changed=await self.db.patch('tickets',f"id=eq.{id}&status=eq.{t['status']}&category_id=eq.{t['category_id']}",{'category_id':val,'status':'open','assigned_to':None,'claimed_at':None})
                     if not changed:raise RuntimeError('Ticket gleichzeitig geändert')
                 except Exception:
-                    try:await c.edit(category=old_parent,overwrites=old_overwrites,sync_permissions=False,reason='NovaLab Weiterleitung zurückgesetzt')
+                    try:await c.edit(category=old_parent,overwrites=old_overwrites,sync_permissions=False,reason='LiveryLab Weiterleitung zurückgesetzt')
                     except Exception:log.exception('ACL-Kompensation fehlgeschlagen; manuell prüfen')
                     raise
                 return 'Ticket privat weitergeleitet'
@@ -695,11 +695,11 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                     if str(m.id) in ids:return 'Teilnehmer bereits hinzugefügt'
                     if not c.overwrites_for(m).is_empty():raise ValueError('Benutzer besitzt bereits eigene Kanalrechte; manuell prüfen')
                     if len(ids)>=20:raise ValueError('Maximal 20 zusätzliche Teilnehmer')
-                    await c.set_permissions(m,view_channel=True,send_messages=True,read_message_history=True,reason='NovaLab Ticketteilnehmer')
+                    await c.set_permissions(m,view_channel=True,send_messages=True,read_message_history=True,reason='LiveryLab Ticketteilnehmer')
                     ids.append(str(m.id))
                 else:
-                    if str(m.id) not in ids:raise ValueError('Teilnehmer wurde nicht durch NovaLab hinzugefügt')
-                    await c.set_permissions(m,overwrite=None,reason='NovaLab Ticketteilnehmer entfernt')
+                    if str(m.id) not in ids:raise ValueError('Teilnehmer wurde nicht durch LiveryLab hinzugefügt')
+                    await c.set_permissions(m,overwrite=None,reason='LiveryLab Ticketteilnehmer entfernt')
                     ids.remove(str(m.id))
                 meta['participants']=ids;patch['metadata']=meta
             else:raise ValueError('Unbekannte Ticketverwaltung')
@@ -741,7 +741,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if action=='claim': patch={'status':'claimed','assigned_to':str(member.id) if member else 'dashboard','claimed_at':datetime.now(timezone.utc).isoformat()}
         elif action=='release': patch={'status':'open','assigned_to':None,'claimed_at':None}
         elif action=='close':
-            parts=['<!doctype html><meta charset="utf-8"><title>NovaLab Transkript</title><p>Maximal 5.000 Nachrichten, Dateianhänge nur als Namen.</p>'];size=0;count=0
+            parts=['<!doctype html><meta charset="utf-8"><title>LiveryLab Transkript</title><p>Maximal 5.000 Nachrichten, Dateianhänge nur als Namen.</p>'];size=0;count=0
             async for m in c.history(limit=5000,oldest_first=True):
                 item=f'<p><b>{html.escape(str(m.author))}</b> {html.escape(m.created_at.isoformat())}<br>{html.escape(m.content)}'
                 for embed in m.embeds:
@@ -771,7 +771,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         else: raise ValueError('Unbekannte Ticketaktion')
         if action in ('claim','release','close','reopen','archive'):
             meta=dict(patch.get('metadata',t.get('metadata') or {}));meta.pop('handoff',None);patch['metadata']=meta
-        if parent and c.category_id!=parent.id:await c.edit(category=parent,sync_permissions=False,reason='NovaLab Ticketrouting')
+        if parent and c.category_id!=parent.id:await c.edit(category=parent,sync_permissions=False,reason='LiveryLab Ticketrouting')
         changed=await self.db.patch('tickets',f"id=eq.{id}&status=eq.{t['status']}",patch)
         if not changed:raise ValueError('Ticketstatus wurde gleichzeitig geändert; Discord-Rechte bitte prüfen')
         await self.event_log(f'Ticket {id}: {action}',{'ticket_id':id,'reason':reason,'actor_id':str(member.id) if member else None,'status':patch.get('status')})
@@ -818,7 +818,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if d.get('status')!='Abgeschlossen' or str(i.user.id)!=customer['data'].get('discord_id'): raise ValueError('Kein eigener abgeschlossener Auftrag')
         old=await self.db.get('records',f'kind=eq.reviews&data->>order_id=eq.{id}&limit=1')
         previous=old[0]['data'] if old else {}
-        modal=discord.ui.Modal(title='Deine NovaLab-Bewertung')
+        modal=discord.ui.Modal(title='Deine LiveryLab-Bewertung')
         stars=discord.ui.TextInput(label='Sterne (1 bis 5)',max_length=1,default=str(previous.get('stars',5)))
         feedback=discord.ui.TextInput(label='Dein Feedback',style=discord.TextStyle.paragraph,max_length=2000,default=previous.get('feedback',''))
         consent=discord.ui.TextInput(label='Anonym veröffentlichen? JA oder NEIN',max_length=4,default='JA' if previous.get('consent') else 'NEIN')
@@ -879,7 +879,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 g=self.guild();member=await g.fetch_member(snowflake(s['user_id']));role=g.get_role(snowflake(form['data']['accepted_role_id']))
                 if self.guild_id==GUILD and role and role.id in (MEMBER,CUSTOMER):raise ValueError('Mitglieds- und Kundenrolle nur durch Verifizierung bzw. Zahlung')
                 if not safe_role(role,g,self.config.get('security',{}).get('protected_roles',[])):raise ValueError('Rolle nicht sicher zuweisbar')
-                await member.add_roles(role,reason='NovaLab Bewerbung angenommen')
+                await member.add_roles(role,reason='LiveryLab Bewerbung angenommen')
                 delivery+='; Rolle vergeben'
             except Exception:delivery+='; Rolle NICHT vergeben – manuell prüfen'
         return notification+'; '+delivery
@@ -926,7 +926,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             options=[discord.SelectOption(label=str(v),value=str(n),**application_option(v)) for n,v in enumerate(opts)]
             if not q.get('required',True) and len(options)<25:options.append(discord.SelectOption(label='Überspringen',value='skip'))
             view=discord.ui.View(timeout=None);view.add_item(discord.ui.Select(custom_id=f'nova:apply_pick:{id}:{cursor}',placeholder='Wähle deine Antwort …',options=options,min_values=1,max_values=len(opts) if kind=='multi' else 1))
-            embed=discord.Embed(title=f"📋 Team-Bewerbung · Frage {cursor+1}/{len(questions)}",description=f"**{q['label']}**\nWähle unten deine Antwort.",color=9133302).set_footer(text="NovaLab · Deine Angaben bleiben privat")
+            embed=discord.Embed(title=f"📋 Team-Bewerbung · Frage {cursor+1}/{len(questions)}",description=f"**{q['label']}**\nWähle unten deine Antwort.",color=9133302).set_footer(text="LiveryLab · Deine Angaben bleiben privat")
             await i.response.send_message(embed=localize_embed(embed,lang),view=localize_view(view,lang),ephemeral=True);return
         subset=[]
         for q in questions[cursor:cursor+5]:
@@ -1050,10 +1050,10 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 settings=self.config.get('settings',{});role=i.guild.get_role(snowflake(id))
                 if str(id) not in list(map(str,settings.get('self_role_ids',[]))) or not safe_role(role,i.guild,self.config.get('security',{}).get('protected_roles',[])): raise ValueError('Rolle nicht freigegeben')
                 if action=='verify':
-                    if role not in i.user.roles:await i.user.add_roles(role,reason='NovaLab Verifizierung')
+                    if role not in i.user.roles:await i.user.add_roles(role,reason='LiveryLab Verifizierung')
                     for rid in settings.get('unverified_role_ids',[]):
                         old=i.guild.get_role(snowflake(rid))
-                        if old!=role and old in i.user.roles and safe_role(old,i.guild,self.config.get('security',{}).get('protected_roles',[])):await i.user.remove_roles(old,reason='NovaLab Verifizierung')
+                        if old!=role and old in i.user.roles and safe_role(old,i.guild,self.config.get('security',{}).get('protected_roles',[])):await i.user.remove_roles(old,reason='LiveryLab Verifizierung')
                 elif role in i.user.roles: await i.user.remove_roles(role)
                 else: await i.user.add_roles(role)
                 await i.followup.send('Rollen aktualisiert.',ephemeral=True);return
@@ -1089,7 +1089,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
 
 bot=NovaBot() if __name__=='__main__' else None
 if bot:
-    @bot.tree.command(name='hilfe',description='NovaLab Business Hilfe')
+    @bot.tree.command(name='hilfe',description='LiveryLab Business Hilfe')
     async def help_command(i:discord.Interaction):
         await i.response.send_message('Nutze die Serverpanels für Tickets und Bewerbungen. Das Team hilft bei Fragen.',ephemeral=True)
     @bot.tree.command(name='ticket',description='Ticket verwalten (Team)')
@@ -1146,7 +1146,7 @@ if bot:
     @giveaway.command(name='create',description='Administration: Giveaway gestalten und planen')
     @discord.app_commands.choices(gewinn=[discord.app_commands.Choice(name=v,value=k) for k,v in PRIZES.items()])
     @discord.app_commands.describe(start='Jetzt oder Datum JJJJ-MM-TT HH:MM (Berlin)',dauer_minuten='Laufzeit in Minuten',gewinner='Maximal 1–20 Gewinner',banner='Optionaler HTTPS-Banner',rolle='Optionale Teilnehmerrolle')
-    async def giveaway_create(i:discord.Interaction,kanal:discord.TextChannel,gewinn:str,dauer_minuten:discord.app_commands.Range[int,1,43200],gewinner:discord.app_commands.Range[int,1,20]=1,start:str='jetzt',titel:str='NovaLab Giveaway',beschreibung:str='Gewinne eine kostenlose NovaLab-Leistung!',farbe:str='#4936A8',button:str='Teilnehmen / Austreten',banner:str='',rolle:discord.Role|None=None):
+    async def giveaway_create(i:discord.Interaction,kanal:discord.TextChannel,gewinn:str,dauer_minuten:discord.app_commands.Range[int,1,43200],gewinner:discord.app_commands.Range[int,1,20]=1,start:str='jetzt',titel:str='LiveryLab Giveaway',beschreibung:str='Gewinne eine kostenlose LiveryLab-Leistung!',farbe:str='#4936A8',button:str='Teilnehmen / Austreten',banner:str='',rolle:discord.Role|None=None):
         await i.response.defer(ephemeral=True)
         try:await bot.create_giveaway(i,kanal,gewinn,dauer_minuten,gewinner,start,titel,beschreibung,farbe,button,banner,rolle)
         except Exception as e:await i.followup.send(str(e)[:400],ephemeral=True)
@@ -1227,7 +1227,7 @@ if bot:
         await i.response.defer(ephemeral=True)
         try:await bot.store_manage(i,status,plaetze,methoden,zahlungsfrist,supporttage,produkt,preis,aktiv)
         except Exception as e:await i.followup.send(str(e)[:400],ephemeral=True)
-    @bot.tree.command(name='admin',description='Owner: privates NovaLab Admin Center')
+    @bot.tree.command(name='admin',description='Owner: privates LiveryLab Admin Center')
     async def admin_cmd(i:discord.Interaction):
         await i.response.defer(ephemeral=True)
         try:await bot.store_admin_panel(i)
