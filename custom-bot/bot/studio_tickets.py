@@ -8,13 +8,13 @@ from studio_shop import PRODUCTS, PRODUCT_CATEGORIES, SHOP_CHANNEL, CUSTOM_CATEG
 from studio_pricing import offer_display
 from studio_orders import paid_order, agreed_price, ADMIN_IDS
 log=logging.getLogger('novalab')
-ROLE_NAMES={'ticket':'NovaLab Team Ticket','development':'NovaLab Team Development','admin':'NovaLab Administration'}
+ROLE_NAMES={'ticket':'LiveryLab Team Ticket','development':'LiveryLab Team Development','admin':'LiveryLab Administration'}
 CATEGORY_TEAMS={10:'ticket',11:'ticket',12:'development',13:'development',14:'development',15:'ticket',16:'admin',17:'admin'}
 def support_panel(data):
-    return {**data,**json.loads("{\"embeds\":[{\"color\":3162015,\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/tickets.png\"},\"title\":\"🎫 SUPPORT CENTER\",\"fields\":[{\"name\":\"💬 Allgemeiner Support\",\"value\":\"Fragen und Hilfe rund um NovaLab.\",\"inline\":false},{\"name\":\"🛠️ Technische Probleme\",\"value\":\"Fehler oder Probleme mit einem Auftrag.\",\"inline\":false},{\"name\":\"⚠️ Beschwerde\",\"value\":\"Vertrauliche Anliegen.\",\"inline\":false},{\"name\":\"🤝 Partnerschaft\",\"value\":\"Kooperationen und gemeinsame Projekte.\",\"inline\":false},{\"name\":\"🔒 Privat & sicher\",\"value\":\"Keine Passwörter oder Bot-Tokens teilen. Bestellungen bitte über den Shop.\",\"inline\":false}],\"footer\":{\"text\":\"NOVALAB STUDIOS • Creating the Future\"},\"description\":\"**WIR SIND FÜR DICH DA.**\\n\\nWähle dein Anliegen. Dein Ticket ist privat und wird vom zuständigen Team bearbeitet.\"}]}"),'buttons':[b for b in data.get('buttons',[]) if b.get('target') not in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY)],
+    return {**data,**json.loads("{\"embeds\":[{\"color\":3162015,\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/tickets.png\"},\"title\":\"🎫 SUPPORT CENTER\",\"fields\":[{\"name\":\"💬 Allgemeiner Support\",\"value\":\"Fragen und Hilfe rund um LiveryLab.\",\"inline\":false},{\"name\":\"🛠️ Technische Probleme\",\"value\":\"Fehler oder Probleme mit einem Auftrag.\",\"inline\":false},{\"name\":\"⚠️ Beschwerde\",\"value\":\"Vertrauliche Anliegen.\",\"inline\":false},{\"name\":\"🤝 Partnerschaft\",\"value\":\"Kooperationen und gemeinsame Projekte.\",\"inline\":false},{\"name\":\"🔒 Privat & sicher\",\"value\":\"Keine Passwörter oder Bot-Tokens teilen. Bestellungen bitte über den Shop.\",\"inline\":false}],\"footer\":{\"text\":\"LIVERYLAB STUDIOS • Creating the Future\"},\"description\":\"**WIR SIND FÜR DICH DA.**\\n\\nWähle dein Anliegen. Dein Ticket ist privat und wird vom zuständigen Team bearbeitet.\"}]}"),'buttons':[b for b in data.get('buttons',[]) if b.get('target') not in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY)],
         'selects':[{**s,'options':[o for o in s['options'] if o.get('target') not in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY)]} for s in data.get('selects',[]) if any(o.get('target') not in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY) for o in s['options'])]}
 def shop_panel(data):
-    embeds=json.loads("[{\"color\":4798120,\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/services.png\"},\"title\":\"💎 NOVALAB SERVICES\",\"fields\":[{\"name\":\"🖥️ Discord-Server\",\"value\":\"Klein — **10 €**  •  Groß — **25 €**\",\"inline\":false},{\"name\":\"🤖 Discord-Bot\",\"value\":\"Klein — **ab 10 €**  •  Groß — **auf Anfrage**\",\"inline\":false},{\"name\":\"🌐 Website\",\"value\":\"Klein — **ab 25 €**  •  Groß — **auf Anfrage**\",\"inline\":false},{\"name\":\"✨ Custom-Anfrage\",\"value\":\"Individuelles Angebot für besondere Wünsche.\",\"inline\":false},{\"name\":\"📋 Bestellen\",\"value\":\"Leistung wählen → Paket auswählen → Wunsch senden.\\nUnverbindliche Anfrage; Endpreis vor Beginn vereinbaren.\",\"inline\":false}],\"footer\":{\"text\":\"NOVALAB STUDIOS • Creating the Future\"},\"description\":\"**DEIN PROJEKT. UNSERE UMSETZUNG.**\\n\\nIndividuelle Lösungen für Community, Gaming und Business.\"}]")
+    embeds=json.loads("[{\"color\":4798120,\"image\":{\"url\":\"https://akraniss05.github.io/NovaLab-Studis-Own-Bot/panels/services.png\"},\"title\":\"💎 LIVERYLAB SERVICES\",\"fields\":[{\"name\":\"🖥️ Discord-Server\",\"value\":\"Klein — **10 €**  •  Groß — **25 €**\",\"inline\":false},{\"name\":\"🤖 Discord-Bot\",\"value\":\"Klein — **ab 10 €**  •  Groß — **auf Anfrage**\",\"inline\":false},{\"name\":\"🌐 Website\",\"value\":\"Klein — **ab 25 €**  •  Groß — **auf Anfrage**\",\"inline\":false},{\"name\":\"✨ Custom-Anfrage\",\"value\":\"Individuelles Angebot für besondere Wünsche.\",\"inline\":false},{\"name\":\"📋 Bestellen\",\"value\":\"Leistung wählen → Paket auswählen → Wunsch senden.\\nUnverbindliche Anfrage; Endpreis vor Beginn vereinbaren.\",\"inline\":false}],\"footer\":{\"text\":\"LIVERYLAB STUDIOS • Creating the Future\"},\"description\":\"**DEIN PROJEKT. UNSERE UMSETZUNG.**\\n\\nIndividuelle Lösungen für Community, Gaming und Business.\"}]")
     return {**data,'embeds':embeds,'buttons':[{'label':p['title'].split(' ',1)[1],'emoji':p['title'].split(' ',1)[0],'action':'shop','target':k,'style':1} for k,p in PRODUCTS.items()]+[{'label':'Custom-Anfrage','emoji':'✨','action':'shop','target':'custom','style':2}],'selects':[]}
 def order_questions(product):
     return []
@@ -44,7 +44,7 @@ def ticket_controls(tid,t=None,staff_menu=False):
     return localize_view(view,lang)
 def ticket_embed(t,category):
     meta=t.get('metadata') or {};order=meta.get('shop_order') or {}
-    embed=discord.Embed(title=f"{'🛍️' if is_shop_ticket(t) else '🎫'} Ticket #{t['id']} · {category['name']}"[:256],description='**NOVALAB / PRIVATE WORKSPACE**\nUnser Team hilft dir hier weiter. Deine Anfrage bleibt im privaten Ticket.\nBitte keine Passwörter oder Bot-Tokens teilen.',color={'open':0x4936A8,'claimed':0x303F9F,'closed':0x64748B,'archived':0x475569}.get(t['status'],0x4936A8))
+    embed=discord.Embed(title=f"{'🛍️' if is_shop_ticket(t) else '🎫'} Ticket #{t['id']} · {category['name']}"[:256],description='**LIVERYLAB / PRIVATE WORKSPACE**\nUnser Team hilft dir hier weiter. Deine Anfrage bleibt im privaten Ticket.\nBitte keine Passwörter oder Bot-Tokens teilen.',color={'open':0x4936A8,'claimed':0x303F9F,'closed':0x64748B,'archived':0x475569}.get(t['status'],0x4936A8))
     embed.add_field(name='📌 Status',value={'open':'🟢 Offen','claimed':'🔵 In Bearbeitung','closed':'🔒 Geschlossen','archived':'⚫ Archiviert'}.get(t['status'],'In Vorbereitung'),inline=True)
     uid=str(t.get('assigned_to') or '')
     embed.add_field(name='👤 Bearbeiter',value=f'<@{uid}>' if uid.isdecimal() else 'Noch nicht übernommen',inline=True)
@@ -61,7 +61,7 @@ def ticket_embed(t,category):
     if answers:
         # Bounded by Discord embed field and total character limits; full answers remain in metadata.
         for label,answer in answers[:5]:embed.add_field(name=tr(str(label),ticket_lang(t))[:256] or tr('Anliegen',ticket_lang(t)),value=str(answer)[:800] or '—',inline=False)
-    if not is_shop_ticket(t):embed.set_footer(text=tr(f'NOVALAB STUDIOS • Ticket #{t["id"]:04d} • Privater Support',ticket_lang(t)))
+    if not is_shop_ticket(t):embed.set_footer(text=tr(f'LIVERYLAB STUDIOS • Ticket #{t["id"]:04d} • Privater Support',ticket_lang(t)))
     return embed
 def review_window_open(t,now=None):
     if not completed_order(t) or (t.get('metadata') or {}).get('ticket_review') or (t.get('metadata') or {}).get('review_skipped'):return False
@@ -87,7 +87,7 @@ class StudioTickets:
             if new!=d and not await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':new}):raise RuntimeError('Panel gleichzeitig verändert')
         settings=await self.record(SETTINGS)
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{settings['version']}",{'data':{**settings['data'],'studio_shop_panel_v84':'ready'}}):raise RuntimeError('Einstellungen gleichzeitig verändert')
-        log.info('NovaLab V8.1 shop panels synchronized')
+        log.info('LiveryLab V8.1 shop panels synchronized')
     async def studio_ticket_setup(self):
         if self.guild_id!=GUILD:return
         settings=await self.record(SETTINGS)
@@ -97,7 +97,7 @@ class StudioTickets:
             known={'ticket':1576543397647224872,'development':1576543399111295006,'admin':1576543404811231343}
             matches=[r for r in roles if r.id==known[key] or r.name==name]
             if len(matches)>1 or any(r.managed or r.is_default() for r in matches):raise ValueError(f'Rolle {name} ist nicht eindeutig oder wird extern verwaltet')
-            role=matches[0] if matches else await g.create_role(name=name,permissions=discord.Permissions.none(),colour=discord.Colour({'ticket':0x8B5CF6,'development':0x22D3EE,'admin':0xEF4444}[key]),hoist=True,mentionable=False,reason='NovaLab Ticket-Teams')
+            role=matches[0] if matches else await g.create_role(name=name,permissions=discord.Permissions.none(),colour=discord.Colour({'ticket':0x8B5CF6,'development':0x22D3EE,'admin':0xEF4444}[key]),hoist=True,mentionable=False,reason='LiveryLab Ticket-Teams')
             if not matches and role>=g.me.top_role:raise ValueError(f'Bot-Rolle muss über {name} stehen')
             assigned[key]=role
         for n,key in CATEGORY_TEAMS.items():
@@ -112,7 +112,7 @@ class StudioTickets:
                     perms=c.overwrites_for(role)
                     if perms.view_channel is not True or perms.send_messages is not True or perms.read_message_history is not True:
                         perms.view_channel=True;perms.send_messages=True;perms.read_message_history=True
-                        await c.set_permissions(role,overwrite=perms,reason='NovaLab Ticket-Team')
+                        await c.set_permissions(role,overwrite=perms,reason='LiveryLab Ticket-Team')
                 # Refresh only the bot's own original ticket control message.
                 if is_shop_ticket(t):continue
                 async for msg in c.history(limit=15,oldest_first=True):
@@ -132,7 +132,7 @@ class StudioTickets:
         settings=await self.record(SETTINGS)
         new={**settings['data'],'studio_ticket_v4':'ready','studio_ticket_v5':'ready','studio_ticket_v6':'ready','studio_ticket_v7':'ready','studio_ticket_v8':'ready','ticket_reviews_only':True,'ticket_team_roles':{key:str(role.id) for key,role in assigned.items()}}
         if not await self.db.patch('records',f"id=eq.{SETTINGS}&version=eq.{settings['version']}",{'data':new}):raise RuntimeError('Einstellungen gleichzeitig verändert')
-        log.info('NovaLab ticket teams, controls and panels configured')
+        log.info('LiveryLab ticket teams, controls and panels configured')
     async def shop_manage_menu(self,i,id):
         await self.order_work_button(i,f'{id}:open')
     async def refresh_ticket_card(self,c,t,category):
@@ -210,7 +210,7 @@ class StudioTickets:
                     ow=c.overwrites_for(role)
                     if not ow.view_channel or not ow.send_messages or not ow.read_message_history:
                         ow.view_channel=True;ow.send_messages=True;ow.read_message_history=True
-                        await c.set_permissions(role,overwrite=ow,reason='NovaLab Entwickleraufträge')
+                        await c.set_permissions(role,overwrite=ow,reason='LiveryLab Entwickleraufträge')
                 meta=dict(current['metadata']);order=dict(meta['shop_order'])
                 if not order.get('shop_number') and not completed_order(current):
                     week,number=await self.reserve_shop_number()
@@ -221,7 +221,7 @@ class StudioTickets:
                     if not await self.db.patch('tickets',f"id=eq.{current['id']}&status=eq.{current['status']}",{'metadata':meta}):raise RuntimeError('Bestellung gleichzeitig geändert')
                     current={**current,'metadata':meta}
                 if order.get('shop_number') and not meta.get('ticket_channel_naming') and c.name==f"ticket-{current['id']}":
-                    await c.edit(name=shop_channel_name(order['shop_number']),topic=f"NovaLab Shop · {order['shop_week']} · NOVA-{current['id']:04d}",reason='NovaLab Shop-Namensformat')
+                    await c.edit(name=shop_channel_name(order['shop_number']),topic=f"LiveryLab Shop · {order['shop_week']} · NOVA-{current['id']:04d}",reason='LiveryLab Shop-Namensformat')
                 await self.refresh_ticket_card(c,current,await self.record(current['category_id'],'ticket_categories'))
         self._shop_cards_v96=True
     async def ticket_channel_deleted(self,channel_id):
@@ -248,7 +248,7 @@ class StudioTickets:
             except discord.NotFound:pass
             else:
                 if not isinstance(c,discord.TextChannel):raise ValueError('Ticket-Kanal ist kein Textkanal')
-                await c.delete(reason=f'NovaLab: ausdrücklich angeforderter Ticket-Reset #{t["id"]}')
+                await c.delete(reason=f'LiveryLab: ausdrücklich angeforderter Ticket-Reset #{t["id"]}')
             await self.ticket_channel_deleted(cid)
         # Also recover deletions that happened while the bot was offline.
         active=await self.fetch_all('tickets','status=in.(open,claimed,closed)&channel_id=not.is.null&order=id')
@@ -422,7 +422,7 @@ class StudioTickets:
                     await i.followup.send('Ticketkanal dauerhaft löschen? Das gespeicherte Transkript bleibt erhalten.',view=view,ephemeral=True);return
                 if token!=str(i.user.id):raise ValueError('Bestätigung ist nicht für dich')
                 if t['status']=='closed' and not await self.db.patch('tickets',f'id=eq.{tid}&status=eq.closed',{'status':'archived'}):raise ValueError('Ticket gleichzeitig geändert')
-                await c.delete(reason=f'NovaLab Ticket #{tid} gelöscht durch {i.user.id}')
+                await c.delete(reason=f'LiveryLab Ticket #{tid} gelöscht durch {i.user.id}')
                 meta.pop('handoff',None);meta.update(channel_deleted=True,removed_from_active=True)
                 await self.db.patch('tickets',f'id=eq.{tid}&status=eq.archived',{'metadata':meta,'assigned_to':None})
                 await self.event_log(f'Ticket {tid}: delete',{'ticket_id':tid,'actor':str(i.user.id)})
