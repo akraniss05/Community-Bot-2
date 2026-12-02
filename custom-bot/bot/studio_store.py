@@ -161,7 +161,7 @@ def order_card(t):
     o=info(t);lang=ticket_lang(t)
     who=f"<@{t['user_id']}>" if t.get('user_id') else '—'
     username=discord.utils.escape_markdown(discord.utils.escape_mentions(str(o.get('customer_username') or '')))[:100]
-    e=discord.Embed(title=tr('📦 NovaLab Studios – Bestellung',lang),description=f"**{order_number(t)}**",color=0x4936A8)
+    e=discord.Embed(title=tr('📦 LiveryLab Studios – Bestellung',lang),description=f"**{order_number(t)}**",color=0x4936A8)
     for name,value in [('Produkt',tr(str(o.get('package','—')),lang)),('Bestellt von',(username+' · ' if username else '')+who),('Kundennummer',str(t.get('user_id','—'))),('Gesamtpreis',tr(displayed_price(t),lang)),('Entwickler',f"<@{o['developer_id']}>" if o.get('developer_id') else tr('Noch nicht zugewiesen',lang)),('Zahlung',tr(payment_label(t),lang))]:
         e.add_field(name=tr(name,lang),value=value,inline=False)
     answers=(t.get('metadata') or {}).get('ticket_answers',[])
@@ -330,7 +330,7 @@ class StudioStore:
         await i.response.send_modal(modal)
 
     async def store_ticket(self,i,nummer=None,admin=False):
-        if i.guild_id!=GUILD:raise ValueError('Nur auf dem NovaLab-Server verfügbar')
+        if i.guild_id!=GUILD:raise ValueError('Nur auf dem LiveryLab-Server verfügbar')
         q=f'id=eq.{int(nummer)}' if nummer is not None else f'channel_id=eq.{int(i.channel_id)}'
         rows=await self.db.get('tickets',q+'&limit=1')
         if not rows or not is_shop_ticket(rows[0]):raise ValueError('Bestellung nicht gefunden')
@@ -564,7 +564,7 @@ class StudioStore:
                     await self.order_notify(current,'Freundliche Zahlungserinnerung · Frist: '+date_value(o['payment_due_at'])+'. Bei Rückfragen bitte im Ticket melden.')
                 except Exception:log.exception('Zahlungserinnerung fehlgeschlagen')
     async def my_orders(self,i,nummer=None,support=False):
-        if i.guild_id!=GUILD or i.user.bot:raise ValueError('Nur auf dem NovaLab-Server verfügbar')
+        if i.guild_id!=GUILD or i.user.bot:raise ValueError('Nur auf dem LiveryLab-Server verfügbar')
         lang='de'
         if nummer is not None:
             t=await self.store_ticket(i,nummer)
@@ -646,7 +646,7 @@ class StudioStore:
         v=discord.ui.View(timeout=None)
         for label,target in [('Warteschlange','queue'),('Umsatz','revenue'),('Store-Status','status')]:
             v.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle.primary,custom_id='nova:store_admin:'+target))
-        await i.followup.send(embed=discord.Embed(title='NovaLab | Admin Center',description='**Bestellungen und Store**\n/order · /offer · /progress · /payment · /deliver\n/store · /customer · /myorders\nPrivate Auswertungen über die Buttons.',color=0x35115C),view=v,ephemeral=True)
+        await i.followup.send(embed=discord.Embed(title='LiveryLab | Admin Center',description='**Bestellungen und Store**\n/order · /offer · /progress · /payment · /deliver\n/store · /customer · /myorders\nPrivate Auswertungen über die Buttons.',color=0x35115C),view=v,ephemeral=True)
     async def store_admin_button(self,i,target):
         await self.store_owner(i);await i.response.defer(ephemeral=True)
         if target=='queue':await self.store_queue(i)
