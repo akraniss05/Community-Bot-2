@@ -200,7 +200,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 except Exception as e:
                     log.exception('Aktion fehlgeschlagen')
                     await self.db.patch('actions',f"id=eq.{a['id']}",{'status':'failed','result':str(e)[:500],'finished_at':datetime.now(timezone.utc).isoformat()})
-            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V9.7','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
+            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V9.8-ticket-fix-20261202','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
             try:
                 with open('/tmp/novalab-heartbeat','w',encoding='utf-8') as heartbeat_file:heartbeat_file.write(datetime.now(timezone.utc).isoformat())
             except OSError:log.exception('Lokaler Healthcheck konnte nicht aktualisiert werden')
@@ -268,10 +268,14 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
             if act=='test_panel':
                 for item in (msg['view'].walk_children() if isinstance(msg['view'],discord.ui.LayoutView) else msg['view'].children):
                     if isinstance(item,(discord.ui.Button,discord.ui.Select)) and getattr(item,'url',None) is None:item.disabled=True
+            old_message=None
             if act!='test_panel' and d.get('message_id'):
-                old=await channel.fetch_message(snowflake(d['message_id']))
-                if old.author.id!=self.user.id: raise ValueError('Fremde Nachricht')
-                sent=await self.edit_panel(old,d,member=member)
+                try:old_message=await channel.fetch_message(snowflake(d['message_id']))
+                except discord.NotFound:
+                    log.info('Panel %s fehlt; wird neu veröffentlicht',r['id'])
+            if old_message is not None:
+                if old_message.author.id!=self.user.id: raise ValueError('Fremde Nachricht')
+                sent=await self.edit_panel(old_message,d,member=member)
             else: sent=await channel.send(**msg)
             if act!='test_panel':
                 old=d.pop('previous_message',None)
@@ -476,8 +480,12 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if self.guild_id==GUILD:
             if id in (*PRODUCT_CATEGORIES,CUSTOM_CATEGORY) and not package:raise ValueError('Bestellungen sind nur über das Preis- & Leistungs-Panel möglich')
             if package:order_product(id,package)
-        r=await self.record(id,'ticket_categories');d=r['data']
-        if d.get('enabled',True) is False: raise ValueError('Kategorie geschlossen')
+        try:r=await self.record(id,'ticket_categories')
+        except ValueError:
+            log.error('Ticketkategorie %s fehlt in der konfigurierten Datenbank',id)
+            raise ValueError('Ticketkategorie fehlt. Bitte das aktuelle Panel verwenden.') from None
+        d=r['data']
+        if d.get('enabled',True) is False: raise ValueError('Ticketkategorie ist deaktiviert: '+r['name'])
         await self.check_ticket_customer(i,d)
         lock=self.locks.setdefault(f'ticket:{i.user.id}',asyncio.Lock())
         async with lock:
@@ -494,7 +502,10 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 overwrites[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
             if package:
                 for role in await self.shop_developer_roles():overwrites[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
-            row=await self.db.rpc('reserve_ticket',{'p_user':str(i.user.id),'p_category':id})
+            try:row=await self.db.rpc('reserve_ticket',{'p_user':str(i.user.id),'p_category':str(r['id'])})
+            except Exception:
+                log.exception('Ticketreservierung fehlgeschlagen: Kategorie %s',r['id'])
+                raise
             if isinstance(row,list):row=row[0]
             channel=None
             try:
