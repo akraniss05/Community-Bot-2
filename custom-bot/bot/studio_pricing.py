@@ -47,10 +47,12 @@ class StudioPricing:
         member=await self.guild().fetch_member(i.user.id)
         if member.bot or str(member.id)==str(t['user_id']) and member.id!=self.guild().owner_id:raise ValueError('Kunde darf kein eigenes Angebot erstellen')
         if not await self.ticket_admin(member) and (not await self.developer_member(member) or str(member.id)!=str(t['metadata']['shop_order'].get('developer_id'))):raise ValueError('Nur zuständiger Developer oder Administration')
-    async def price_menu(self,i):
-        rows=await self.db.get('tickets',f'channel_id=eq.{i.channel_id}&limit=1')
-        if not rows:raise ValueError('Nur in einem Bestellticket möglich')
-        t=await self.interaction_ticket(i,rows[0]['id'])
+    async def price_menu(self,i,*,ticket_id=None):
+        if ticket_id is None:
+            rows=await self.db.get('tickets',f'channel_id=eq.{int(i.channel_id)}&status=in.(open,claimed)&limit=2')
+            if len(rows)!=1:raise ValueError('Nur in einem eindeutigen offenen Bestellticket möglich')
+            ticket_id=rows[0]['id']
+        t=await self.interaction_ticket(i,int(ticket_id))
         await self.check_offer_developer(i,t)
         order=t['metadata']['shop_order'];offer=order.get('offer') or {}
         if offer.get('state')=='accepted':raise ValueError('Das Angebot wurde bereits angenommen')
