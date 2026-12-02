@@ -60,7 +60,7 @@ class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(v.total_children_count,40)
         self.assertLessEqual(v.content_length(),4000)
         self.assertEqual(len(v.children),1)
-        self.assertTrue(any(getattr(x,'custom_id',None)=='nova:order_work:42:open' for x in v.walk_children()))
+        self.assertTrue(any(getattr(x,'custom_id',None)=='ll10:order_work:42:open' for x in v.walk_children()))
 
     async def test_v94_dm_and_closed_controls(self):
         from studio_store import order_dm_layout,customer_buttons
