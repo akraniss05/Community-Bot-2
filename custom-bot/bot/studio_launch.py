@@ -214,24 +214,34 @@ class StudioLaunch:
                 review['cleanup_requested']=False;meta['ticket_review']=review
                 await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.reset",{'metadata':meta})
     async def studio_public_stats(self):
-        if self.guild_id!=GUILD:return
-        r=await self.record(record_id(41),'statistics');d=r['data']
-        if d.get('public_stats_v84'):return
-        # The requested removal applies only to the known public statistics voice channel.
-        cid='1576520833243816028'
-        try:c=await self.channel(cid)
-        except discord.NotFound:pass
-        else:
-            if not isinstance(c,discord.VoiceChannel) or c.category_id!=1576520829359886448 or not c.name.startswith('🎫 │ 𝗧𝗶𝗰𝗸𝗲𝘁𝘀'):
-                raise ValueError('Ticket-Statistikkanal wurde verändert')
-            if c.members:raise ValueError('Ticket-Statistikkanal ist gerade belegt')
-            await c.delete(reason='NovaLab: öffentlichen Ticketzähler auf Wunsch entfernen')
-        specs=[]
-        for spec in d.get('channels',[]):
-            if spec.get('channel_id')==cid:continue
-            if spec.get('channel_id')=='1576520834498039865':
-                spec={**spec,'name':'⭐ │ 𝗕𝗲𝘄𝗲𝗿𝘁𝘂𝗻𝗴: {value}','metric':'rating'}
-            specs.append(spec)
-        if not await self.db.patch('records',f"id=eq.{r['id']}&version=eq.{r['version']}",{'data':{**d,'channels':specs,'public_stats_v84':True}}):raise RuntimeError('Statistik gleichzeitig verändert')
-        await self.refresh()
+        if self.guild_id!=GUILD or getattr(self,'_public_channels_ready',False):return
+        g=self.guild()
+        member=g.get_role(1576442818262470857)
+        customer=g.get_role(1576442814911225967)
+        if not member or not customer:raise ValueError('Mitglieds- oder Kundenrolle fehlt')
+        # Existing channels only: preserve unrelated overwrites and never delete a channel.
+        async def set_access(c,role,**values):
+            ow=c.overwrites_for(role)
+            if any(getattr(ow,k)!=v for k,v in values.items()):
+                for k,v in values.items():setattr(ow,k,v)
+                await c.set_permissions(role,overwrite=ow,reason='LiveryLab Kanal-Einrichtung')
+        support=await self.channel('1576706835258548294')
+        if not isinstance(support,discord.TextChannel):raise ValueError('Kunden-Supportkanal fehlt')
+        await set_access(support,g.default_role,view_channel=False)
+        await set_access(support,customer,view_channel=True,read_message_history=True)
+        reviews=await self.channel(str(REVIEWS))
+        if not isinstance(reviews,discord.TextChannel):raise ValueError('Bewertungskanal fehlt')
+        await set_access(reviews,g.default_role,view_channel=False,send_messages=False)
+        await set_access(reviews,member,view_channel=True,read_message_history=True,send_messages=False)
+        await set_access(reviews,g.me,view_channel=True,send_messages=True,embed_links=True,read_message_history=True)
+        stats=await self.channel('1576520829359886448')
+        if not isinstance(stats,discord.CategoryChannel):raise ValueError('Statistikkategorie fehlt')
+        await set_access(stats,member,view_channel=True)
+        for cid in ('1576520831234867200','1576520832354881576','1576520834498039865'):
+            c=await self.channel(cid)
+            if not isinstance(c,discord.VoiceChannel) or c.category_id!=stats.id:raise ValueError('Statistikkanal nicht eindeutig')
+            await set_access(c,g.default_role,view_channel=False,connect=False)
+            await set_access(c,member,view_channel=True,connect=False)
+        self._public_channels_ready=True
         self.last_stats=-1e9
+        log.info('LiveryLab Kunden-Support, Bewertungen und Statistikkanäle eingerichtet')
