@@ -14,6 +14,11 @@ from studio_store_center import customer_label,deleted
 log=logging.getLogger('novalab')
 def now():return datetime.now(timezone.utc)
 def order_number(t):return f"NOVA-{int(t['id']):04d}"
+def parse_support_order_number(value):
+    match=re.fullmatch(r'(?:NOVA-)?([0-9]{1,18})',str(value).strip().upper())
+    if not match or int(match.group(1))<=0:raise ValueError('Bitte eine gültige Bestellnummer eingeben, z. B. NOVA-0025.')
+    return int(match.group(1))
+
 def info(t):return (t.get('metadata') or {}).get('shop_order') or {}
 def progress(t):
     o=info(t)
@@ -209,6 +214,36 @@ class StudioStore:
         return [role for role in await self.guild().fetch_roles() if role.id in ids and not role.is_default() and not role.managed]
     async def developer_member(self,member):
         return not member.bot and (await self.ticket_admin(member) or bool({r.id for r in member.roles}&{r.id for r in await self.shop_developer_roles()}))
+    async def validate_customer_support(self,i,reference,problem):
+        if self.guild_id!=GUILD or i.guild_id!=GUILD or i.user.bot:raise ValueError('Nur auf dem LiveryLab-Server verfügbar')
+        tid=parse_support_order_number(reference)
+        problem=str(problem).strip()
+        if not 5<=len(problem)<=1500:raise ValueError('Bitte beschreibe dein Anliegen mit 5–1500 Zeichen.')
+        rows=await self.db.get('tickets',f'id=eq.{tid}&user_id=eq.{int(i.user.id)}&limit=1')
+        if not rows or not is_shop_ticket(rows[0]) or deleted(rows[0]) or not (rows[0]['status'] in ('open','claimed') or completed_order(rows[0])):
+            raise ValueError('Keine passende eigene Bestellung gefunden. Prüfe deine Bestellnummer mit /myorders.')
+        t=rows[0]
+        if not t.get('channel_id'):raise ValueError('Keine passende eigene Bestellung gefunden.')
+        return t,problem
+
+    async def customer_support_form(self,i,reference=''):
+        if self.guild_id!=GUILD or i.guild_id!=GUILD or i.user.bot:raise ValueError('Falscher Server')
+        modal=discord.ui.Modal(title='LiveryLab | Kunden-Support',timeout=600)
+        number=discord.ui.TextInput(label='Bestellnummer',placeholder='z. B. NOVA-0025',default=str(reference)[:24] or None,max_length=24,required=True)
+        problem=discord.ui.TextInput(label='Was ist dein Anliegen?',placeholder='Beschreibe dein Problem möglichst genau.',style=discord.TextStyle.paragraph,min_length=5,max_length=1500,required=True)
+        modal.add_item(number);modal.add_item(problem)
+        async def submit(j):
+            await j.response.defer(ephemeral=True)
+            try:
+                await self.open_ticket(j,record_id(71),[('Bestellnummer',number.value),('Anliegen',problem.value)])
+            except ValueError as exc:
+                await j.followup.send(str(exc)[:400],ephemeral=True)
+            except Exception:
+                log.exception('Kunden-Support konnte nicht erstellt werden')
+                await j.followup.send('Ticket konnte nicht erstellt werden. Bitte versuche es erneut oder nutze den allgemeinen Support.',ephemeral=True)
+        modal.on_submit=submit
+        await i.response.send_modal(modal)
+
     async def store_ticket(self,i,nummer=None,admin=False):
         if i.guild_id!=GUILD:raise ValueError('Nur auf dem NovaLab-Server verfügbar')
         q=f'id=eq.{int(nummer)}' if nummer is not None else f'channel_id=eq.{int(i.channel_id)}'
@@ -450,7 +485,7 @@ class StudioStore:
             t=await self.store_ticket(i,nummer)
             if str(t['user_id'])!=str(i.user.id):raise ValueError('Nur eigene Bestellungen')
             if support:
-                await self.open_ticket(i,record_id(71),[('Bestellreferenz',order_number(t)),('Anliegen','Support / Reklamation / Verbesserung zur bestehenden Bestellung')]);return
+                await i.followup.send('Bitte nutze das Kunden-Support-Panel und gib '+order_number(t)+' sowie dein Anliegen ein.',ephemeral=True);return
             await i.followup.send(embed=order_card({**t,'metadata':{**t['metadata'],'language':lang}}),ephemeral=True);return
         rows=await self.store_orders(uid=i.user.id)
         text='\n'.join(f"**{order_number(t)}** · {info(t)['package']}\n{stage(t)} · {displayed_price(t)}" for t in rows[-15:][::-1])
