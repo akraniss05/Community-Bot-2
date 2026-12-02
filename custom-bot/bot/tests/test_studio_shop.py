@@ -36,14 +36,14 @@ class ShopFlowTests(unittest.IsolatedAsyncioTestCase):
             for size in ('small','large'):
                 embed,view=package_panel(key,size)
                 self.assertFalse(view.children[1].disabled)
-                self.assertEqual(view.children[1].custom_id,f'nova:shop_order:{key}:{size}')
+                self.assertEqual(view.children[1].custom_id,f'll10:shop_order:{key}:{size}')
                 self.assertEqual([o.value for o in view.children[0].options if o.default],[size])
     async def test_selection_edits_same_panel(self):
         obj=SimpleNamespace(guild_id=GUILD,user_language=AsyncMock(return_value='de'))
         i=SimpleNamespace(guild_id=GUILD,channel_id=SHOP_CHANNEL,user=SimpleNamespace(id=42),data={'values':['large']},response=SimpleNamespace(edit_message=AsyncMock()))
         await StudioShop.shop_pick(obj,i,'website')
         view=i.response.edit_message.call_args.kwargs['view']
-        self.assertEqual(view.children[1].custom_id,'nova:shop_order:website:large')
+        self.assertEqual(view.children[1].custom_id,'ll10:shop_order:website:large')
     async def test_order_modal_then_ticket(self):
         for target in ('discord:small','discord:large','bot:small','bot:large','website:small','website:large','custom:custom','discord:custom','bot:custom','website:custom'):
             obj=SimpleNamespace(guild_id=GUILD,record=AsyncMock(return_value={'data':{'enabled':True}}),open_ticket=AsyncMock(),user_language=AsyncMock(return_value='de'))
