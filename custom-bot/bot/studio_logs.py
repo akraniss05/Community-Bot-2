@@ -15,16 +15,18 @@ SPECS={
 'shop':('🛍️｜𝘀𝗵𝗼𝗽-𝗹𝗼𝗴𝘀',None,0x2F8C91),
 'payment':('💳｜𝘇𝗮𝗵𝗹𝘂𝗻𝗴𝘀-𝗹𝗼𝗴𝘀',None,0x22C55E),
 'application':('📝｜𝗯𝗲𝘄𝗲𝗿𝗯𝘂𝗻𝗴𝘀-𝗹𝗼𝗴𝘀',None,0xEC4899),
-'developer':('💻｜𝗱𝗲𝘃𝗲𝗹𝗼𝗽𝗲𝗿-𝗹𝗼𝗴𝘀',None,0x8B5CF6)}
-LOG_LABELS={'server':'Server','ticket':'Tickets','security':'Sicherheit','mod':'Moderation','shop':'Shop & Bestellverlauf','payment':'Zahlungen','application':'Bewerbungen','developer':'Developer'}
+'developer':('💻｜𝗱𝗲𝘃𝗲𝗹𝗼𝗽𝗲𝗿-𝗹𝗼𝗴𝘀',None,0x8B5CF6),
+'bot':('🤖｜𝗯𝗼𝘁-𝗹𝗼𝗴𝘀',None,0x64748B)}
+LOG_LABELS={'server':'Server','ticket':'Tickets','security':'Sicherheit','mod':'Moderation','shop':'Shop & Bestellverlauf','payment':'Zahlungen','application':'Bewerbungen','developer':'Developer','bot':'Bot & System'}
 MOD_ACTIONS={'kick':'Kick','ban':'Bann','unban':'Entbannung','member_prune':'Mitgliederbereinigung','message_delete':'Moderative Nachrichtenlöschung','message_bulk_delete':'Massenlöschung','member_move':'Sprachkanal-Verschiebung','member_disconnect':'Sprachkanal-Trennung'}
 SERVER_ACTIONS={'role_create','role_delete','role_update','member_role_update','channel_create','channel_delete','channel_update','overwrite_create','overwrite_update','overwrite_delete','guild_update','emoji_create','emoji_delete','emoji_update','invite_create','invite_delete','webhook_create','webhook_delete','webhook_update','bot_add'}
 SECURITY_ACTIONS={'bot_add','webhook_create','webhook_delete','webhook_update','overwrite_create','overwrite_update','overwrite_delete','role_delete','channel_delete'}
-SAFE_FIELDS={'user_id':'Mitglied','actor_id':'Ausgeführt von','actor':'Akteur (ID)','owner':'Bestätigt von','channel_id':'Kanal','message_id':'Nachricht-ID','ticket_id':'Ticket-ID','audit_entry_id':'Audit-ID','target_id':'Ziel-ID','count':'Anzahl','window':'Zeitraum (Sek.)','type':'Aktion','status':'Status','decision':'Entscheidung','added':'Rollen hinzugefügt','removed':'Rollen entfernt','roles':'Rollen','previous_assignee':'Vorheriger Bearbeiter','developer_id':'Entwickler','amount_cents':'Betrag (Cent)','method':'Zahlungsmethode','progress':'Fortschritt (%)','order_number':'Bestellnummer','product':'Produkt','package':'Paket','campaign_id':'Kampagne','session_id':'Bewerbung-ID','offer_id':'Angebot-ID','deleted':'Gelöscht','trigger':'Auslöser','remaining_privileged':'Kritische Rechte verbleiben','urgent':'Dringend','giveaway':'Giveaway','state':'Status','until':'Timeout bis','source':'Quelle','actions':'Aktivitäten','confirmed_by':'Bestätigt von','price_cents':'Preis (Cent)','name':'Name','event':'Ereignis'}
+SAFE_FIELDS={'user_id':'Mitglied','actor_id':'Ausgeführt von','actor':'Akteur (ID)','owner':'Bestätigt von','channel_id':'Kanal','message_id':'Nachricht-ID','ticket_id':'Ticket-ID','audit_entry_id':'Audit-ID','target_id':'Ziel-ID','count':'Anzahl','window':'Zeitraum (Sek.)','type':'Aktion','status':'Status','decision':'Entscheidung','added':'Rollen hinzugefügt','removed':'Rollen entfernt','roles':'Rollen','previous_assignee':'Vorheriger Bearbeiter','developer_id':'Entwickler','amount_cents':'Betrag (Cent)','method':'Zahlungsmethode','progress':'Fortschritt (%)','order_number':'Bestellnummer','product':'Produkt','package':'Paket','campaign_id':'Kampagne','session_id':'Bewerbung-ID','offer_id':'Angebot-ID','deleted':'Gelöscht','trigger':'Auslöser','remaining_privileged':'Kritische Rechte verbleiben','urgent':'Dringend','giveaway':'Giveaway','state':'Status','until':'Timeout bis','source':'Quelle','actions':'Aktivitäten','confirmed_by':'Bestätigt von','price_cents':'Preis (Cent)','name':'Name','event':'Ereignis','stars':'Sterne','error_type':'Fehlertyp','module':'Modul'}
 def route(name):
     n=name.casefold()
     if any(x in n for x in ('honeypot','anti-nuke','raid','abuse','sicherheit','nachricht gefiltert','verifizierung fehlgeschlagen')):return 'security'
     if any(x in n for x in ('zahlung','geld erhalten','kundenrolle vergeben')):return 'payment'
+    if 'bot-fehler' in n or 'modulfehler' in n:return 'bot'
     if 'bewerbung' in n:return 'application'
     if any(x in n for x in ('entwickler','fortschritt','fertigstellung','developer','warteschlange')):return 'developer'
     if any(x in n for x in ('bestellung','shop','zahlung','angebot','kauf abgeschlossen','giveaway','gutschein','empfehlung','portfolio','bewertung','store','übergabe abgeschlossen')):return 'shop'
@@ -85,7 +87,7 @@ class StudioLogs:
             if len(matches)>1:raise ValueError('Logkanal nicht eindeutig: '+key)
             c=matches[0] if matches else None
             if fixed and (not c or c.id!=fixed):raise ValueError('Bestehender Logkanal fehlt: '+key)
-            ow={g.default_role:discord.PermissionOverwrite(view_channel=False,send_messages=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)}
+            ow={g.default_role:discord.PermissionOverwrite(view_channel=False,send_messages=False),g.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,embed_links=True)}
             for rid in allowed_log_roles(key,d):
                 if rid in roles:ow[roles[rid]]=discord.PermissionOverwrite(view_channel=True,read_message_history=True,send_messages=False,create_public_threads=False,create_private_threads=False,send_messages_in_threads=False)
             if c:
