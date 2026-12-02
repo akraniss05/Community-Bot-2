@@ -33,7 +33,7 @@ from features import safe_role, render_variables, due, next_schedule, normalize_
 load_dotenv()
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 log=logging.getLogger('novalab')
-MODULE_INTERVALS={"studio_customer_lookup_setup":300,"dashboard_role_setup":300,"store_customer_backfill":120,"tempvoice_cleanup":300,"automod_sync":60,"ticket_channel_cleanup":120,"studio_shop_panel_sync":300,"studio_community_setup":300,"studio_ticket_setup":300,"studio_shop_refresh":300,"studio_panel_layout_sync":120,"studio_verify_setup":300,"studio_roles_setup":300,"studio_order_finalize":60,"studio_shop_summary_worker":60,"studio_shop_card_migrate":120,"studio_developer_queue_sync":60,"shop_auto_close":20,"studio_security_setup":60,"studio_audit_poll":0,"studio_campaign_worker":0,"studio_team_setup":300,"studio_application_role_retry":60,"studio_team_refresh":0,"studio_log_setup":300,"studio_log_audit_poll":0,"studio_log_flush":0,"store_channel_setup":300,"store_catalog":120,"store_log_worker":60,"store_reminders":300,"studio_cleanup":300,"ticket_review_retry":20,"ticket_review_publish":20,"studio_review_reset_cleanup":60,"studio_public_stats":120,"update_inventory":60,"update_stats":60,"review_requests":60,"scheduled_messages":0,"finish_polls":0,"update_activity":60,"ticket_reminders":60}
+MODULE_INTERVALS={"studio_customer_lookup_setup":300,"dashboard_role_setup":300,"store_customer_backfill":120,"tempvoice_cleanup":300,"automod_sync":60,"ticket_channel_cleanup":120,"studio_shop_panel_sync":300,"studio_community_setup":300,"studio_ticket_setup":300,"studio_shop_refresh":300,"studio_panel_layout_sync":120,"studio_verify_setup":300,"studio_roles_setup":300,"studio_order_finalize":60,"studio_shop_summary_worker":60,"studio_shop_card_migrate":120,"studio_developer_queue_sync":60,"shop_auto_close":20,"studio_security_setup":60,"studio_audit_poll":0,"studio_campaign_worker":0,"studio_team_setup":300,"studio_application_role_retry":60,"studio_team_refresh":0,"studio_log_setup":300,"studio_log_audit_poll":0,"studio_log_flush":0,"store_channel_setup":300,"store_catalog":120,"store_log_worker":60,"store_reminders":300,"studio_cleanup":300,"ticket_review_retry":20,"ticket_review_publish":20,"studio_review_reset_cleanup":60,"studio_public_stats":120,"update_inventory":60,"update_stats":30,"review_requests":60,"scheduled_messages":0,"finish_polls":0,"update_activity":60,"ticket_reminders":60}
 
 class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, StudioStoreMarketing, StudioStoreChannels, StudioStore, StudioTeam, StudioGiveaways, StudioSecurity, StudioRoles, StudioOrders, StudioVerify, StudioPanelLayout, StudioCommunity, StudioPricing, StudioTickets,StudioShop,StudioLaunch,commands.Bot):
     def __init__(self):
@@ -216,7 +216,7 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
                 except Exception as e:
                     log.exception('Aktion fehlgeschlagen')
                     await self.db.patch('actions',f"id=eq.{a['id']}",{'status':'failed','result':str(e)[:500],'finished_at':datetime.now(timezone.utc).isoformat()})
-            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V10.9-member-messages','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
+            await self.db.insert('heartbeat',{'id':True,'seen_at':datetime.now(timezone.utc).isoformat(),'data':{'latency_ms':round(self.latency*1000),'guild_id':str(self.guild_id),'ticket_version':'V11.0-store-review-audit','liverylab_modules':self.modules_status(),'dashboard_role':getattr(self,'_dashboard_status','ausstehend'),'dashboard_role_id':str(getattr(self,'_dashboard_role_id','') or ''),'owner_role_id':str(getattr(self,'_access_role_ids',{}).get('owner') or ''),'logs_setup':self.config.get('settings',{}).get('logs_setup_v1','pending'),'store_system':True,'store_channels':self.config.get('settings',{}).get('store_channels_v1','pending'),'team_setup':self.config.get('settings',{}).get('team_setup_v1','pending'),'team_channel_id':self.config.get('settings',{}).get('team_channel_id'),'giveaway_system':True,'security_panel_ready':getattr(self,'_security_panel_ready',False),'audit_available':self.guild().me.guild_permissions.view_audit_log,'honeypot_enabled':bool(self.config.get('security',{}).get('honeypot')),'role_setup':self.config.get('settings',{}).get('studio_roles_v3','pending'),'role_skipped':self.config.get('settings',{}).get('studio_roles_skipped',[]),'role_hierarchy':self.config.get('settings',{}).get('studio_role_hierarchy',[]),'verify_setup':self.config.get('settings',{}).get('verify_gate_v1','pending'),'panel_layout':'components_v2','layout_synced':len(getattr(self,'_layout_synced',set())),'community_setup':self.config.get('settings',{}).get('studio_community_v4','pending'),'ticket_setup':self.config.get('settings',{}).get('studio_ticket_v8','pending')}},True)
             try:
                 with open('/tmp/novalab-heartbeat','w',encoding='utf-8') as heartbeat_file:heartbeat_file.write(datetime.now(timezone.utc).isoformat())
             except OSError:log.exception('Lokaler Healthcheck konnte nicht aktualisiert werden')
@@ -381,9 +381,14 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         d=self.config.get('statistics',{})
         if not d.get('enabled'): return
         now=asyncio.get_running_loop().time()
-        if now-getattr(self,'last_stats',-1e9)<max(300,int(d.get('interval',600))): return
-        self.last_stats=now
+        due_all=now-getattr(self,'last_stats',-1e9)>=max(300,int(d.get('interval',600)))
+        rating_dirty=getattr(self,'_rating_stats_dirty',False)
+        if not due_all and not rating_dirty:return
+        # Coalesce frequent reviews to respect Discord channel-name rate limits.
+        if not due_all and now-getattr(self,'_last_rating_update',-1e9)<300:return
+        if due_all:self.last_stats=now
         metrics={spec['metric'] for spec in d.get('channels',[])}
+        if not due_all:metrics&={'reviews','rating'}
         values={}
         if metrics & {'members','online'}:
             try:
@@ -408,16 +413,31 @@ class NovaBot(StudioStoreCenter, StudioModules, StudioDeveloper, StudioLogs, Stu
         if 'open_applications' in metrics:
             rows=await self.fetch_all('application_sessions','select=id,status&order=id')
             values['open_applications']=sum(a['status'] in ('submitted','question','interview') for a in rows)
+        rating_ok=True;rating_seen=False
         for spec in d.get('channels',[]):
-            if values.get(spec['metric']) is None:continue
-            name=str(spec['name']).replace('{value}',str(values[spec['metric']]))[:100]
+            metric=spec['metric']
+            if metric not in metrics:continue
+            is_rating=metric in ('reviews','rating')
+            if is_rating:rating_seen=True
+            if values.get(metric) is None:
+                if is_rating:rating_ok=False
+                continue
+            name=str(spec['name']).replace('{value}',str(values[metric]))[:100]
             try:
                 c=await self.channel(spec['channel_id'])
-                if not isinstance(c,(discord.VoiceChannel,discord.StageChannel)):continue
+                if not isinstance(c,(discord.VoiceChannel,discord.StageChannel)):
+                    if is_rating:rating_ok=False
+                    continue
                 if c.name!=name:
                     await c.edit(name=name,reason='LiveryLab Statistik')
                     await asyncio.sleep(2)
-            except Exception:log.exception('Statistikkanal %s konnte nicht aktualisiert werden',spec['channel_id'])
+                if is_rating:self._last_rating_update=now
+            except Exception:
+                if is_rating:rating_ok=False
+                log.exception('Statistikkanal %s konnte nicht aktualisiert werden',spec['channel_id'])
+        if rating_seen:
+            self._rating_stats_dirty=not rating_ok
+            self._last_rating_update=now
     async def scheduled_messages(self):
         rows=await self.db.get('records','kind=in.(announcements,news)&data->>schedule_state=eq.scheduled&order=updated_at&limit=100')
         for r in rows:
