@@ -6,7 +6,7 @@ from studio_orders import ADMIN_IDS
 class RoleTests(unittest.TestCase):
     def test_only_creator_and_admin_have_administrator(self):
         names=[n for n,_ in ROLE_STYLE.values()]+list(NEW_RANKS)
-        self.assertEqual({name for name in names if rank_permissions(name).administrator},{'Creator of NovaLab Studios','Administration'})
+        self.assertEqual({name for name in names if rank_permissions(name).administrator},{'Creator of LiveryLab Studios','Administration'})
         self.assertNotIn(RETIRED_COFOUNDER,ADMIN_IDS)
         self.assertNotIn(CREATOR,ADMIN_IDS)
     def test_hierarchy(self):
