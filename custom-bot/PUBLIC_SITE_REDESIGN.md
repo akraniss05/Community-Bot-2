@@ -1,0 +1,7 @@
+# Public storefront redesign
+
+Public landing page is separate from the existing single-guild private bot control center. All public contact CTAs point to https://discord.gg/peA2xXWpJx by default; the owner can still edit the link in the CMS. The private control center is only reachable by its direct route `#/control` and continues to require Discord OAuth and authorized Supabase access. A hidden route alone is not security. No public admin button, no customer access, and no new bot functionality.
+
+The pricing catalog contains Discord Bot, Discord Server Setup, and Website & Branding, each with editable packages and included services. Only the previously confirmed small-server starting price of €5 is set; all unconfirmed amounts are "Auf Anfrage". The public website uses existing published CMS content and approved reviews, with new defaults for older records. New price_groups is stored in the existing website_draft JSON and edited with a dedicated visual editor; no migration is needed. The existing publication guard stays in place. The direct invitation is shown as requested even on the setup preview, which retains a warning about missing legal information; complete legal details before promoting the public business site.
+
+Hero artwork is a custom SVG recreation of the reference style, not the original AI raster. No screenshot is used as a clickable website. CSS motion respects reduced-motion settings. No private records or fake testimonials are exposed.

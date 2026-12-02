@@ -1,0 +1,75 @@
+import unittest,sys
+from pathlib import Path
+from datetime import datetime,timezone,timedelta
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from studio_launch import is_shop_ticket,record_id,completed_order
+from studio_tickets import support_panel,shop_panel,active_handoff,ticket_controls,review_window_open,order_questions,ticket_embed
+class StudioTicketsTests(unittest.IsolatedAsyncioTestCase):
+    def test_only_shop_origin(self):
+        self.assertFalse(is_shop_ticket({'category_id':record_id(11)}))
+        self.assertFalse(is_shop_ticket({'metadata':{'shop_order':{'source':'support','product':'discord','package':'Klein'}}}))
+        self.assertTrue(is_shop_ticket({'metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}))
+    def test_support_panel(self):
+        d={'selects':[{'options':[{'target':record_id(10)},{'target':record_id(11)},{'target':record_id(15)}]}]}
+        self.assertEqual(support_panel(d)['selects'][0]['options'],[{'target':record_id(10)}])
+        self.assertEqual([b['target'] for b in shop_panel({})['buttons']],['discord','bot','website','custom'])
+    def test_handoff(self):
+        now=datetime.now(timezone.utc)
+        t={'status':'claimed','assigned_to':'1','metadata':{'handoff':{'from':'1','to':'2','token':'abc','expires_at':(now+timedelta(hours=1)).isoformat()}}}
+        self.assertTrue(active_handoff(t,'abc',2,now))
+        self.assertFalse(active_handoff(t,'abc',3,now))
+        self.assertFalse(active_handoff(t,'wrong',2,now))
+        self.assertFalse(active_handoff(t,'abc',2,now+timedelta(hours=2)))
+        self.assertFalse(active_handoff({**t,'assigned_to':'3'},'abc',2,now))
+        self.assertFalse(active_handoff({**t,'status':'closed'},'abc',2,now))
+    def test_review_window(self):
+        now=datetime.now(timezone.utc)
+        t={'closed_at':now.isoformat(),'metadata':{'shop_order':{'source':'price_panel','product':'website','package':'Custom','completed_at':now.isoformat()}}}
+        self.assertTrue(review_window_open(t,now))
+        self.assertFalse(review_window_open(t,now+timedelta(hours=25)))
+        self.assertFalse(review_window_open({'closed_at':now.isoformat()},now))
+        t['metadata']['ticket_review']={'stars':5}
+        self.assertFalse(review_window_open(t,now))
+    async def test_completion_and_controls(self):
+        t={'id':42,'status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
+        self.assertFalse(completed_order(t))
+        self.assertFalse(review_window_open(t))
+        self.assertIn('Übergabe abgeschlossen',[b.label for b in ticket_controls(42,t,staff_menu=True).children])
+        self.assertNotIn('Übergabe abgeschlossen',[b.label for b in ticket_controls(42,{'status':'open'}).children])
+        t['metadata']['shop_order']['completed_at']='2026-11-29T10:00:00+00:00'
+        self.assertTrue(completed_order(t))
+        self.assertTrue(next(b for b in ticket_controls(42,t,staff_menu=True).children if b.label=='Übergabe abgeschlossen').disabled)
+        self.assertEqual(order_questions('bot'),order_questions('discord'))
+        self.assertEqual(order_questions('discord'),[])
+        self.assertEqual(order_questions('website'),[])
+    def test_ticket_embed_status(self):
+        t={'id':42,'status':'claimed','assigned_to':'123','metadata':{'ticket_answers':[['Was möchtest du haben?','RP mit Fraktionen']]}}
+        embed=ticket_embed(t,{'name':'Support'})
+        self.assertIn('In Bearbeitung',embed.fields[0].value)
+        self.assertEqual(embed.fields[1].value,'<@123>')
+        self.assertEqual(embed.fields[-1].value,'RP mit Fraktionen')
+
+    async def test_shop_customer_buttons(self):
+        t={'id':42,'status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
+        self.assertEqual([b.label for b in ticket_controls(42,t).children],['Auftrag übernehmen'])
+
+    async def test_v94_layout(self):
+        from studio_store import order_layout
+        t={'id':42,'user_id':'1','status':'open','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
+        v=order_layout(t)
+        self.assertLessEqual(v.total_children_count,40)
+        self.assertLessEqual(v.content_length(),4000)
+        self.assertEqual(len(v.children),1)
+        self.assertTrue(any(getattr(x,'custom_id',None)=='nova:order_work:42:open' for x in v.walk_children()))
+
+    async def test_v94_dm_and_closed_controls(self):
+        from studio_store import order_dm_layout,customer_buttons
+        t={'id':42,'user_id':'1','channel_id':'2','status':'closed','metadata':{'shop_order':{'source':'price_panel','product':'discord','package':'Klein'}}}
+        v=order_dm_layout(t,'Bestellupdate','example')
+        self.assertLessEqual(v.total_children_count,40)
+        self.assertLessEqual(v.content_length(),4000)
+        self.assertEqual(len(v.children),1)
+        self.assertEqual(customer_buttons(t)[-1].label,'Auftrag bearbeiten')
+        self.assertNotIn('Zahlungsdetails',[b.label for b in customer_buttons(t)])
+        self.assertTrue(any(getattr(x,'url',None) for x in v.walk_children()))
+        self.assertFalse(any(getattr(x,'custom_id',None) for x in v.walk_children()))

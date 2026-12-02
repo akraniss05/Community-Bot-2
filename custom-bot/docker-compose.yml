@@ -1,0 +1,38 @@
+# Dokploy: select Docker Compose (not Docker Stack).
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    restart: unless-stopped
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+    environment:
+      DISCORD_TOKEN: "${DISCORD_TOKEN:?DISCORD_TOKEN fehlt}"
+      DISCORD_APPLICATION_ID: "${DISCORD_APPLICATION_ID:-1576424112480321596}"
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:?DISCORD_GUILD_ID fehlt}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:?DISCORD_OWNER_ID fehlt}"
+      SUPABASE_URL: "${SUPABASE_URL:?SUPABASE_URL fehlt}"
+      SUPABASE_SERVICE_ROLE_KEY: "${SUPABASE_SERVICE_ROLE_KEY:?SUPABASE_SERVICE_ROLE_KEY fehlt}"
+      ENABLE_PRESENCES: "${ENABLE_PRESENCES:-false}"
+      ENABLE_MESSAGE_CONTENT: "${ENABLE_MESSAGE_CONTENT:-false}"
+      POLL_SECONDS: "${POLL_SECONDS:-20}"
+      TZ: Europe/Berlin
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.path.getmtime('/tmp/novalab-heartbeat') < 300"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    # The bot only opens outbound connections to Discord and Supabase.
+    # No public ports, reverse proxy, or local database needed.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
