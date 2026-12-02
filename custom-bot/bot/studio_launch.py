@@ -22,6 +22,11 @@ RETIRE={
 39:(str(VOTES),'1576526754669920347'),
 }
 def record_id(n):return f'ba5e1000-0000-4000-8000-{n:012d}'
+def component_ids(components):
+    for item in components:
+        custom_id=getattr(item,'custom_id',None)
+        if custom_id:yield custom_id
+        yield from component_ids(getattr(item,'children',()) or ())
 def rating_id(guild,ticket):return str(uuid.uuid5(uuid.NAMESPACE_URL,f'novalab-ticket-review:{guild}:{ticket}'))
 def rating_target(value):
     ticket,stars=value.split(':')
@@ -103,7 +108,7 @@ class StudioLaunch:
         if meta.get('ticket_review') or meta.get('review_prompt_id') or meta.get('review_skipped'):return
         # Recover an already-sent prompt if the message succeeded before a restart.
         async for msg in c.history(limit=50):
-            if msg.author.id==self.user.id and any(getattr(x,'custom_id',None)==f"nova:ticket_rating:{t['id']}:1" for row in msg.components for x in row.children):
+            if msg.author.id==self.user.id and f"nova:ticket_rating:{t['id']}:1" in component_ids(msg.components):
                 meta['review_prompt_id']=str(msg.id);await self.db.patch('tickets',f"id=eq.{t['id']}",{'metadata':meta});return
         view=discord.ui.View(timeout=None)
         for stars in range(1,6):
@@ -160,6 +165,8 @@ class StudioLaunch:
         c=await self.channel(str(REVIEWS))
         member=self.guild().get_role(1576442818262470857)
         if not member or not isinstance(c,discord.TextChannel) or not c.permissions_for(member).view_channel:raise ValueError('Bewertungskanal nicht für Mitglieder verfügbar')
+        perms=c.permissions_for(c.guild.me)
+        if not perms.send_messages or not perms.embed_links:raise ValueError('Bot benötigt Nachrichten senden und Links einbetten im Bewertungskanal')
         query='metadata->ticket_review->>state=eq.pending&status=in.(open,claimed,closed,archived)&limit=20'
         if tid is not None:query+=f'&id=eq.{int(tid)}'
         rows=await self.db.get('tickets',query)
@@ -178,7 +185,7 @@ class StudioLaunch:
                 changed=await self.db.patch('tickets',f"id=eq.{t['id']}&metadata->ticket_review->>state=eq.pending",{'metadata':meta})
                 if not changed:continue
                 try:
-                    embed=discord.Embed(title='⭐ Neue Kundenbewertung',description='**'+'⭐'*stars+'**\n\n'+f'{stars}/5 Sterne · {service}\nAnonyme Bewertung nach abgeschlossenem Ticket.',color=9133302).set_footer(text='NovaLab · Verifizierter Ticketabschluss')
+                    embed=discord.Embed(title='⭐ Neue Kundenbewertung',description='**'+'⭐'*stars+'**\n\n'+f'{stars}/5 Sterne · {service}\nAnonyme Bewertung nach abgeschlossenem Ticket.',color=9133302).set_footer(text='LiveryLab · Verifizierte Bestellung')
                     if feedback:embed.add_field(name='💬 Review',value=discord.utils.escape_mentions(feedback)[:1024],inline=False)
                     msg=await c.send(embed=embed,allowed_mentions=discord.AllowedMentions.none())
                     review['message_id']=str(msg.id);review['state']='published'
