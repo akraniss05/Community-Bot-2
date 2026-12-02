@@ -80,7 +80,11 @@ class StudioSecurity:
     async def studio_honeypot_message(self,m):
         if not self.security_enabled('honeypot') or m.channel.id!=HONEYPOT:return False
         # The single canonical security panel is the only retained message.
-        if m.author.id==self.user.id:return True
+        if m.author.id==self.user.id:
+            if m.id==getattr(self,'_security_panel_id',PANEL_ID):return True
+            # A newly published panel may arrive before its ID has been saved.
+            from studio_launch import component_ids
+            if not getattr(self,'_security_panel_ready',False) and f'nova:honeypot:{HONEYPOT}' in component_ids(getattr(m,'components',[])):return True
         deleted=False
         try:
             await m.delete();deleted=True
