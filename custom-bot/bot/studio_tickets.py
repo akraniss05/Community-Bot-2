@@ -54,6 +54,10 @@ def ticket_embed(t,category):
         if t['status'] in ('open','claimed') and not completed_order(t) and not meta.get('ticket_answers'):embed.add_field(name='💬 Dein Wunsch',value='Weitere Wünsche kannst du direkt hier im Ticket besprechen.',inline=False)
     if not is_shop_ticket(t):embed=localize_embed(embed,ticket_lang(t))
     answers=meta.get('ticket_answers') or []
+    if str(t.get('category_id'))==record_id(71) or str(category.get('id'))==record_id(71):
+        answers=[(label,answer) for label,answer in answers if str(label) in ('Kundennummer','Anliegen','Wie können wir dir helfen?')]
+        if meta.get('customer_support_number') and not any(label=='Kundennummer' for label,_ in answers):
+            answers.insert(0,('Kundennummer',meta['customer_support_number']))
     if answers:
         # Bounded by Discord embed field and total character limits; full answers remain in metadata.
         for label,answer in answers[:5]:embed.add_field(name=tr(str(label),ticket_lang(t))[:256] or tr('Anliegen',ticket_lang(t)),value=str(answer)[:800] or '—',inline=False)
@@ -262,7 +266,7 @@ class StudioTickets:
     async def studio_ticket_v10_sync(self):
         if self.guild_id!=GUILD:return
         # Refresh existing support control cards once per process; preserve ticket content.
-        if not getattr(self,'_ticket_v102_ready',False):
+        if not getattr(self,'_ticket_v108_ready',False):
             rows=await self.fetch_all('tickets','status=in.(open,claimed)&channel_id=not.is.null&order=id')
             failed=False
             for row in rows:
